@@ -126,6 +126,7 @@ nav {padding: 18px 12px; display: flex; flex-direction: column; gap: 4px;}
 nav button {border: 0; justify-content: flex-start; padding: 12px 15px; color: #536e80; font-size: 14px;}
 nav button.active {background: #e3f3fc; color: #145470; font-weight: 700;}
 nav button .counter {margin-left: auto;}
+.document-confirmation-counter {background: #9a4a0b;}
 .menu-footer {margin-top: auto; border-top: 1px solid var(--line); padding: 14px 16px max(16px, env(safe-area-inset-bottom));}
 .menu-footer .person-link {padding: 0; width: 100%; margin-bottom: 12px; font-size: 12px;}
 .logout-button {border: 0; padding-left: 0; color: var(--muted); font-size: 13px;}

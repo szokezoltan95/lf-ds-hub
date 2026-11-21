@@ -535,8 +535,19 @@ def logout(request: Request, response: Response, conn: DB):
 
 
 @api.get("/me")
-def me(user: User):
-    return {key: value for key, value in user.items() if key not in {"club_roles", "session_hash"}}
+def me(user: User, conn: DB):
+    account = {key: value for key, value in user.items() if key not in {"club_roles", "session_hash"}}
+    pending_documents = 0
+    if user["role"] != "superadmin" and access.allows(user, "documents.files.acknowledge"):
+        pending_documents = conn.execute(
+            """SELECT count(*) AS total FROM documents d
+            WHERE d.requires_acknowledgement AND NOT EXISTS (
+                SELECT 1 FROM document_acknowledgements a
+                WHERE a.document_id=d.id AND a.member_id=%s
+            )""",
+            (user["id"],),
+        ).fetchone()["total"]
+    return {**account, "pending_documents": pending_documents}
 
 
 

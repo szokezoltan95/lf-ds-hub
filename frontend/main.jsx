@@ -2087,7 +2087,7 @@ function DocumentAcknowledgements({item, mode, close, load}) {
   </Modal>;
 }
 
-function Documents() {
+function Documents({refresh}) {
   const can = useRight();
   const user = useContext(PermissionContext);
   const [items, setItems] = useState([]);
@@ -2096,6 +2096,9 @@ function Documents() {
   const [error, setError] = useState("");
   const [acknowledgements, setAcknowledgements] = useState(null);
   async function load() {if (can("documents.files.list")) setItems(await api("documents"));}
+  async function reloadAfterChange() {
+    await Promise.all([load(), refresh()]);
+  }
   useEffect(() => {load().catch(error => setError(error.message));}, []);
   return <>
     {can("documents.files.upload") && <PageToolbar><div className="page-toolbar-row"><button className="primary page-primary" onClick={() => {setFile(null); setCreate(true);}}><Plus size={18} />Dokument</button></div></PageToolbar>}
@@ -2120,11 +2123,11 @@ function Documents() {
         </button>}
         {can("documents.files.delete") && <Action className="icon-button danger" run={async () => {
           if (!window.confirm(localizeText("Odstrániť dokument „", activeLanguage) + item.title + "“?")) return;
-          await api("documents/" + item.id, "DELETE"); await load();
+          await api("documents/" + item.id, "DELETE"); await reloadAfterChange();
         }}><Trash2 size={18} /><span className="sr-only">Odstrániť {item.title}</span></Action>}
       </li>;
     })}</ul>{items.length === 0 && <Empty icon={FileText}>Klubové dokumenty sa zobrazia tu.</Empty>}</div>
-    {acknowledgements && <DocumentAcknowledgements {...acknowledgements} close={() => setAcknowledgements(null)} load={load} />}
+    {acknowledgements && <DocumentAcknowledgements {...acknowledgements} close={() => setAcknowledgements(null)} load={reloadAfterChange} />}
     {create && <Modal title="Pridať dokument" close={() => setCreate(false)}><Form label="Nahrať dokument" submit={async data => {
       if (!file || file.size > 5 * 1024 * 1024) throw new Error("Vyber PDF s veľkosťou najviac 5 MB.");
       const title = [...new TextEncoder().encode(data.title)].map(byte => byte.toString(16).padStart(2, "0")).join("");
@@ -2745,7 +2748,7 @@ function App() {
   const [route, setRoute] = useState(location.hash);
   const [snapshot, setSnapshot] = useState(null);
   const session = useRef(null);
-  const empty = {trainings: [], announcements: [], conversations: [], places: []};
+  const empty = {trainings: [], announcements: [], conversations: [], places: [], pendingDocuments: 0};
   const data = snapshot && snapshot.owner === user ? snapshot.data : empty;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -2838,7 +2841,7 @@ function App() {
         hasRight(owner,"messages.chat.read")?api("conversations"):Promise.resolve([]),hasRight(owner,"calendar.places.read")?api("places"):Promise.resolve([]),
         canReviewRoles?api("role-requests"):Promise.resolve([]),api("public/settings"),
       ]);
-      if (session.current === owner) {setRoleRequestCount(roleRequests.length);setTrialBannerEnabled(siteSettings.trial_banner_enabled);setSnapshot({owner, data: {trainings, announcements, conversations, places}}); setError(""); setLoading(false);}
+      if (session.current === owner) {setRoleRequestCount(roleRequests.length);setTrialBannerEnabled(siteSettings.trial_banner_enabled);setSnapshot({owner, data: {trainings, announcements, conversations, places, pendingDocuments: refreshed.pending_documents ?? 0}}); setError(""); setLoading(false);}
     } catch (error) {
       if (session.current !== owner) return;
       if (error.status === 401) {session.current = null; setSnapshot(null); setUser(null);}
@@ -2905,6 +2908,8 @@ function App() {
   const menuContent = <><nav aria-label="Hlavná navigácia">{visibleNavigation.map(([key, label, Icon]) =>
     <button key={key} className={currentPage === key ? "active" : ""} aria-current={currentPage === key ? "page" : undefined} onClick={() => navigate(key)}>
       <Icon size={20} /><span>{label}</span>{key === "messages" && unread > 0 && <span className="counter">{unread}</span>}{key==="members"&&roleRequestCount>0&&<span className="counter" aria-label={roleRequestCount+" čakajúcich žiadostí o roly"}>{roleRequestCount}</span>}
+      {key === "documents" && data.pendingDocuments > 0 && <span className="counter document-confirmation-counter"
+        aria-label={"Čakajúce potvrdenia dokumentov: " + data.pendingDocuments}>{data.pendingDocuments}</span>}
     </button>)}</nav><div className="menu-footer"><button className="person-link" aria-label="Môj profil" onClick={() => navigate("profile")}><Avatar name={user?.name || "Používateľ"} id={user?.id} version={user?.avatar_version} /><span className="grow"><strong>{user?.name}</strong><span className="meta">Profil a nastavenia</span></span><Settings2 size={18} /></button>
       <Action className="logout-button" run={logout}><LogOut size={18} />Odhlásiť sa</Action></div></>;
   return <PermissionContext.Provider value={user}><div className={user ? "app" : "signed-out"}>
@@ -2955,7 +2960,7 @@ function App() {
           {currentPage === "development" && (hasRight(user,"development.skills.read") || hasRight(user,"development.skills.own")) && <PlayerDevelopmentPage />}
           {currentPage === "drills" && hasRight(user,"drills.library.read") && <DrillLibrary />}
           {currentPage === "equipment" && <Batteries key={user.id + ":" + activeBattery + ":" + user.permissions.join(",")} initialCode={activeBattery} />}
-          {currentPage === "documents" && <Documents />}
+          {currentPage === "documents" && <Documents refresh={refresh} />}
           {currentPage === "profile" && hasRight(user,"profile.open") && <Profile user={user} reloadUser={loadUser} installation={installation} install={install} saveInstallPreferences={saveInstallPreferences} openCard={()=>setCardMember({self:true})} languagePreference={languagePreference} onLanguageChange={changeLanguagePreference} />}
         </>}
       </>}
