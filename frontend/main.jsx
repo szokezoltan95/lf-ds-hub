@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {createRoot} from "react-dom/client";
 import {Drone, Gamepad2, Zap, Menu, X, House, CalendarDays, MessageCircle, Megaphone, Users, Battery, Boxes, ShieldCheck, Construction, BookOpen, Timer,
   LogOut, Bell, Plus, ChevronLeft, ChevronRight, MapPin, Clock, Check, CircleHelp,
-  Search, ScanLine, QrCode, ClipboardCheck, Pin, FileText, Download, ArrowUpRight, Settings2, Send, CheckCheck, Pencil, SmilePlus, Heart, MoveUp, MoveDown} from "lucide-react";
+  Search, ScanLine, QrCode, ClipboardCheck, Pin, FileText, Download, Trash2, ArrowUpRight, Settings2, Send, CheckCheck, Pencil, SmilePlus, Heart, MoveUp, MoveDown} from "lucide-react";
 import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-ext-400.css";
 import "@fontsource/dm-sans/latin-600.css";
@@ -2035,8 +2035,61 @@ function TeamWorkspace() {
   </>;
 }
 
+function DocumentAcknowledgements({item, mode, close, load}) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState("");
+  const path = "documents/" + item.id;
+  useEffect(() => {
+    if (mode !== "overview") return;
+    let current = true;
+    api(path + "/acknowledgements").then(rows => {
+      if (current) setRows(rows);
+    }).catch(error => {
+      if (current) setError(error.message);
+    });
+    return () => {current = false;};
+  }, [mode, path]);
+
+  return <Modal title={item.title} close={close}>
+    {mode === "enable" && <>
+      <p>Vyžiadať od členov potvrdenie, že sa oboznámili s dokumentom?</p>
+      <div className="toolbar end">
+        <button type="button" onClick={close}>Zrušiť</button>
+        <Action className="primary" run={async () => {
+          await api(path + "/acknowledgement-settings", "PUT", {required: true});
+          await load();
+          close();
+        }}>Vyžiadať potvrdenie</Action>
+      </div>
+    </>}
+    {mode === "own" && (item.acknowledged
+      ? <p>Oboznámenie s dokumentom je potvrdené.</p>
+      : <Action className="primary" run={async () => {
+        await api(path + "/acknowledgement", "POST");
+        await load();
+        close();
+      }}>Potvrdiť oboznámenie</Action>)}
+    {mode === "overview" && <>
+      <h3>Potvrdenia oboznámenia</h3>
+      {error ? <p className="error" role="alert">{error}</p>
+        : rows === null ? <p role="status">Načítava sa…</p>
+        : [true, false].map(confirmed => {
+          const members = rows.filter(row => Boolean(row.created_at) === confirmed);
+          return <section key={String(confirmed)}>
+            <h4>{confirmed ? "Potvrdili" : "Nepotvrdili"} · {members.length}</h4>
+            <ul className="records">{members.map(row => <li key={row.id}>
+              <strong className="grow">{row.name}</strong>
+              {confirmed && <time dateTime={row.created_at}>{date(row.created_at)}</time>}
+            </li>)}</ul>
+          </section>;
+        })}
+    </>}
+  </Modal>;
+}
+
 function Documents() {
   const can = useRight();
+  const user = useContext(PermissionContext);
   const [items, setItems] = useState([]);
   const [create, setCreate] = useState(false);
   const [file, setFile] = useState(null);
@@ -2047,33 +2100,31 @@ function Documents() {
   return <>
     {can("documents.files.upload") && <PageToolbar><div className="page-toolbar-row"><button className="primary page-primary" onClick={() => {setFile(null); setCreate(true);}}><Plus size={18} />Dokument</button></div></PageToolbar>}
     {error && <p className="error" role="alert">{error}</p>}
-    <div className="card flush"><ul className="people-list">{items.map(item => <li key={item.id}><FileText /><div className="grow"><strong>{item.title}</strong><span className="meta">PDF · {date(item.created_at)}</span></div>
-      {can("documents.files.download") && <a className="icon-button" href={new URL("api/documents/" + item.id + "/download", base)} aria-label={"Stiahnuť " + item.title}><Download size={19} /></a>}
-      <div className="actions">
-        {item.requires_acknowledgement && can("documents.files.acknowledge") && (item.acknowledged
-          ? <span className="badge positive">Potvrdené</span>
-          : <Action run={async () => {await api("documents/" + item.id + "/acknowledgement", "POST");await load();}}>Potvrdiť oboznámenie</Action>)}
-        {can("documents.files.ack_config") && <Action run={async () => {
-          await api("documents/" + item.id + "/acknowledgement-settings", "PUT", {required: !item.requires_acknowledgement});
-          await load();
-        }}>{item.requires_acknowledgement ? "Vypnúť potvrdenia" : "Vyžiadať potvrdenie"}</Action>}
-        {can("documents.files.ack_list") && <Action run={async () => {
-          const rows = await api("documents/" + item.id + "/acknowledgements");
-          setAcknowledgements({title: item.title, rows});
-        }}>Zobraziť potvrdenia</Action>}
-      </div>
-      {can("documents.files.delete") && <Action className="icon-button danger" run={async () => {
-        if (!window.confirm(localizeText("Odstrániť dokument „", activeLanguage) + item.title + "“?")) return;
-        await api("documents/" + item.id, "DELETE"); await load();
-      }}><X size={18} /><span className="sr-only">Odstrániť {item.title}</span></Action>}
-    </li>)}</ul>{items.length === 0 && <Empty icon={FileText}>Klubové dokumenty sa zobrazia tu.</Empty>}</div>
-    {acknowledgements && <Modal title={acknowledgements.title} close={() => setAcknowledgements(null)}>
-      <h3>Potvrdenia oboznámenia</h3>
-      {acknowledgements.rows.length === 0 && <p>Zatiaľ nikto nepotvrdil oboznámenie.</p>}
-      <ul className="records">{acknowledgements.rows.map(row => <li key={row.id}>
-        <strong className="grow">{row.name}</strong><span>{date(row.created_at)}</span>
-      </li>)}</ul>
-    </Modal>}
+    <div className="card flush"><ul className="people-list document-list">{items.map(item => {
+      const own = can("documents.files.acknowledge");
+      const overview = can("documents.files.ack_list");
+      const mode = item.requires_acknowledgement
+        ? overview ? "overview" : own ? "own" : null
+        : can("documents.files.ack_config") ? "enable" : null;
+      const label = mode === "enable" ? "Vyžiadať potvrdenie"
+        : mode === "overview" ? "Zobraziť potvrdenia"
+        : item.acknowledged ? "Potvrdené" : "Potvrdiť oboznámenie";
+      return <li key={item.id}>
+        <strong className="document-title" title={item.title}>{item.title}</strong>
+        {can("documents.files.download") && <a className="icon-button" href={new URL("api/documents/" + item.id + "/download", base)} aria-label={"Stiahnuť " + item.title}><Download size={19} /></a>}
+        {mode && <button type="button" className="icon-button" title={label} aria-label={label} onClick={() => setAcknowledgements({item, mode})}>
+          {mode === "enable" ? <FileText size={19} /> : <ClipboardCheck size={19} />}
+        </button>}
+        {mode === "overview" && own && user?.role !== "superadmin" && !item.acknowledged && <button type="button" className="icon-button" title="Potvrdiť oboznámenie" aria-label="Potvrdiť oboznámenie" onClick={() => setAcknowledgements({item, mode: "own"})}>
+          <Check size={19} />
+        </button>}
+        {can("documents.files.delete") && <Action className="icon-button danger" run={async () => {
+          if (!window.confirm(localizeText("Odstrániť dokument „", activeLanguage) + item.title + "“?")) return;
+          await api("documents/" + item.id, "DELETE"); await load();
+        }}><Trash2 size={18} /><span className="sr-only">Odstrániť {item.title}</span></Action>}
+      </li>;
+    })}</ul>{items.length === 0 && <Empty icon={FileText}>Klubové dokumenty sa zobrazia tu.</Empty>}</div>
+    {acknowledgements && <DocumentAcknowledgements {...acknowledgements} close={() => setAcknowledgements(null)} load={load} />}
     {create && <Modal title="Pridať dokument" close={() => setCreate(false)}><Form label="Nahrať dokument" submit={async data => {
       if (!file || file.size > 5 * 1024 * 1024) throw new Error("Vyber PDF s veľkosťou najviac 5 MB.");
       const title = [...new TextEncoder().encode(data.title)].map(byte => byte.toString(16).padStart(2, "0")).join("");

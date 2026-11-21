@@ -2095,8 +2095,23 @@ def acknowledge_document(document_id: int, conn: DB, user: User):
 
 @api.get("/documents/{document_id}/acknowledgements")
 def list_document_ack(document_id: int, conn: DB, _user: User):
-    return conn.execute("""SELECT m.id,m.name,a.created_at FROM document_acknowledgements a
-        JOIN members m ON m.id=a.member_id WHERE a.document_id=%s ORDER BY m.name""", (document_id,)).fetchall()
+    if not conn.execute("SELECT 1 FROM documents WHERE id=%s", (document_id,)).fetchone():
+        raise HTTPException(404, "Dokument sa nenašiel.")
+    return conn.execute(
+        """SELECT m.id, m.name, a.created_at FROM members m
+        LEFT JOIN document_acknowledgements a ON a.member_id=m.id AND a.document_id=%s
+        WHERE m.role IN ('member','coach') AND (
+            a.member_id IS NOT NULL OR (
+                m.active AND m.password_hash IS NOT NULL AND (
+                    SELECT count(DISTINCT g.permission) FROM role_grants g
+                    WHERE g.role_key=ANY(m.club_roles) AND g.permission IN
+                        ('documents.open', 'documents.files.list', 'documents.files.acknowledge')
+                ) = 3
+            )
+        )
+        ORDER BY m.name, m.id""",
+        (document_id,),
+    ).fetchall()
 
 
 def chat_user(user: User):
