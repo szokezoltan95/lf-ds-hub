@@ -443,3 +443,116 @@ Object.assign(englishExtra, {
 Object.assign(ukrainianExtra, {
   "Tímy a zostavy":"Команди та склади", "Prehľad tímov":"Огляд команди", "Vybavenie":"Обладнання", "Zariadenie":"Тип обладнання", "Všetky typy":"Усі типи", "Batérie":"Акумулятори", "Nabíjačky":"Зарядні пристрої", "Drony":"Дрони", "Ovládače":"Пульти", "Pridať zariadenie":"Додати обладнання", "Typ zariadenia":"Тип обладнання", "Vyber úkon":"Виберіть дію", "Zaznamenať úkon":"Записати дію", "V drone":"У дроні", "Pridelené":"Призначено", "Vrátené":"Повернуто", "Predletová kontrola":"Передпольотна перевірка", "Použitie na tréningu":"Використано на тренуванні", "Porucha":"Несправність", "Oprava":"Ремонт", "Údržba":"Обслуговування", "Výmena vrtúľ":"Заміна пропелерів", "Výmena motorov":"Заміна моторів", "Kontrola batérie":"Перевірка акумулятора", "Vyradené":"Списано", "Bez záznamu":"Немає записів", "Viac":"Ще", "Hľadať emoji…":"Пошук емодзі…", "Načítavajú sa emoji…":"Завантаження емодзі…", "Emoji sa nenašli.":"Емодзі не знайдено.", "Záznam bol uložený.":"Запис збережено.", "Zariadenie ešte nie je evidované.":"Обладнання ще не зареєстровано.", "Zariadenie nie je evidované. Požiadaj trénera o jeho pridanie.":"Обладнання не зареєстроване. Попросіть тренера додати його."
 });
+
+// Complete the interface coverage for the event, equipment, and archive screens.
+Object.assign(englishExtra, {
+  "Celá vetva":"Entire branch", "Hlasovanie uzavreté":"Voting is closed", "Hľadať cvičenie":"Search drills", "Hľadať hráča":"Search players",
+  "Kritérium: ":"Criteria: ", "Mesačné PDF":"Monthly PDF report", "Mierne pokročilý":"Intermediate", "Na tento dátum zatiaľ nie sú návrhy tréningov.":"There are no training proposals for this date yet.",
+  "Najbližšie: ":"Next: ", "Navrhnúť tréning":"Propose a training session", "Načítavam dochádzku…":"Loading attendance…", "Načítavam prehľad…":"Loading overview…",
+  "Načítavam stav batérií…":"Loading battery status…", "Načítavam záznamy…":"Loading records…", "Nepovinná poznámka":"Optional note", "Nový návrh tréningu":"New training proposal",
+  "Náhradník · tím ":"Substitute · team ", "Náročnosť cvičenia":"Drill difficulty", "Oblasť cvičenia":"Drill category", "Odmietnuť nomináciu":"Decline nomination",
+  "Odstránený účet":"Deleted account", "Odstrániť súbor ":"Delete file ", "Otvoriť stránku":"Open page", "Pondelok zvoleného týždňa":"Monday of the selected week",
+  "Posunúť ":"Move ", "Potvrdiť nomináciu":"Accept nomination", "Potvrdiť oboznámenie":"Confirm that you have read this document", "Prehľad tímu a zostavy":"Team and lineup overview",
+  "Pridať náhradníka · Tím ":"Add substitute · Team ", "Pridelené: ":"Assigned to: ", "Priradiť hráča · Tím ":"Assign player · Team ", "Priradiť vybavenie":"Assign equipment",
+  "Rýchle úkony":"Quick actions", "Skryť nomináciu":"Hide lineup", "Skryť plán pred tímom":"Hide the plan from the team", "Sprístupniť plán tímu":"Share the plan with the team",
+  "Týždenné PDF":"Weekly PDF report", "Uložiť koncept":"Save draft", "Uložiť návrh":"Save proposal", "Uložiť označenie":"Save label", "Upraviť návrh":"Edit proposal",
+  "Vlastná farba":"Custom color", "Vyber úkon.":"Choose an action.", "Vytvoriť zálohu alebo výkaz":"Create an archive or report", "Vytvára sa…":"Generating…",
+  "Vyžiadať potvrdenie":"Request acknowledgement", "Všetky akcie bloku":"All block actions", "Založiť zápožičku":"Create an equipment loan", "Zatiaľ nie sú evidované batérie.":"No batteries have been registered yet.",
+  "Zatiaľ nie sú žiadne návrhy tréningov.":"There are no training proposals yet.", "Zobraziť potvrdenia":"View acknowledgements", "Zverejniť nomináciu":"Publish lineup",
+  "Čakajúce potvrdenia dokumentov: ":"Pending document acknowledgements: ", "Čaká na prevzatie":"Awaiting collection", "Exporty":"Exports", "Na zobrazenie exportov nemáš oprávnenie.":"You don't have permission to view exports.",
+  "Typ výstupu":"Export type", "Úložisko záloh nie je nastavené.":"The export storage is not configured.", "Databázové zálohy sa spustia po nastavení verejného šifrovacieho kľúča na serveri.":"Database exports will be available after a public encryption key is configured on the server.",
+  "Bez výberu sa použije posledné uzavreté obdobie.":"If no period is selected, the most recently completed period will be used.", "Týždenné PDF reporty":"Weekly PDF reports", "Mesačné PDF reporty":"Monthly PDF reports",
+  "V archíve zatiaľ nie sú žiadne súbory.":"There are no exported files yet."
+});
+Object.assign(ukrainianExtra, {
+  "Celá vetva":"Уся гілка", "Hlasovanie uzavreté":"Голосування завершено", "Hľadať cvičenie":"Пошук вправ", "Hľadať hráča":"Пошук гравців",
+  "Kritérium: ":"Критерій: ", "Mesačné PDF":"Щомісячний PDF-звіт", "Mierne pokročilý":"Середній рівень", "Na tento dátum zatiaľ nie sú návrhy tréningov.":"На цю дату поки немає пропозицій тренувань.",
+  "Najbližšie: ":"Наступне: ", "Navrhnúť tréning":"Запропонувати тренування", "Načítavam dochádzku…":"Завантаження відвідуваності…", "Načítavam prehľad…":"Завантаження огляду…",
+  "Načítavam stav batérií…":"Завантаження стану акумуляторів…", "Načítavam záznamy…":"Завантаження записів…", "Nepovinná poznámka":"Необов’язкова примітка", "Nový návrh tréningu":"Нова пропозиція тренування",
+  "Náhradník · tím ":"Запасний · команда ", "Náročnosť cvičenia":"Складність вправи", "Oblasť cvičenia":"Категорія вправи", "Odmietnuť nomináciu":"Відхилити склад",
+  "Odstránený účet":"Видалений обліковий запис", "Odstrániť súbor ":"Видалити файл ", "Otvoriť stránku":"Відкрити сторінку", "Pondelok zvoleného týždňa":"Понеділок вибраного тижня",
+  "Posunúť ":"Перемістити ", "Potvrdiť nomináciu":"Підтвердити склад", "Potvrdiť oboznámenie":"Підтвердити ознайомлення з документом", "Prehľad tímu a zostavy":"Огляд команди та складу",
+  "Pridať náhradníka · Tím ":"Додати запасного · Команда ", "Pridelené: ":"Призначено: ", "Priradiť hráča · Tím ":"Призначити гравця · Команда ", "Priradiť vybavenie":"Призначити обладнання",
+  "Rýchle úkony":"Швидкі дії", "Skryť nomináciu":"Приховати склад", "Skryť plán pred tímom":"Приховати план від команди", "Sprístupniť plán tímu":"Відкрити план для команди",
+  "Týždenné PDF":"Щотижневий PDF-звіт", "Uložiť koncept":"Зберегти чернетку", "Uložiť návrh":"Зберегти пропозицію", "Uložiť označenie":"Зберегти позначку", "Upraviť návrh":"Редагувати пропозицію",
+  "Vlastná farba":"Власний колір", "Vyber úkon.":"Виберіть дію.", "Vytvoriť zálohu alebo výkaz":"Створити резервну копію або звіт", "Vytvára sa…":"Створення…",
+  "Vyžiadať potvrdenie":"Запросити підтвердження", "Všetky akcie bloku":"Усі дії блоку", "Založiť zápožičku":"Оформити видачу обладнання", "Zatiaľ nie sú evidované batérie.":"Акумулятори ще не зареєстровані.",
+  "Zatiaľ nie sú žiadne návrhy tréningov.":"Пропозицій тренувань поки немає.", "Zobraziť potvrdenia":"Переглянути підтвердження", "Zverejniť nomináciu":"Опублікувати склад",
+  "Čakajúce potvrdenia dokumentov: ":"Очікують підтвердження ознайомлення з документами: ", "Čaká na prevzatie":"Очікує отримання", "Exporty":"Експорт", "Na zobrazenie exportov nemáš oprávnenie.":"Немає дозволу на перегляд експортів.",
+  "Typ výstupu":"Тип експорту", "Úložisko záloh nie je nastavené.":"Сховище резервних копій не налаштоване.", "Databázové zálohy sa spustia po nastavení verejného šifrovacieho kľúča na serveri.":"Експорт бази даних стане доступним після налаштування відкритого ключа шифрування на сервері.",
+  "Bez výberu sa použije posledné uzavreté obdobie.":"Якщо період не вибрано, буде використано останній завершений період.", "Týždenné PDF reporty":"Щотижневі PDF-звіти", "Mesačné PDF reporty":"Щомісячні PDF-звіти",
+  "V archíve zatiaľ nie sú žiadne súbory.":"Експортованих файлів поки немає."
+});
+
+Object.assign(ukrainianExtra, {
+  " neprečítaných":" непрочитаних", "Ako nainštalovať":"Як установити", "Bol si neprítomný":"Тебе позначено як відсутнього", "Bol si prítomný":"Тебе позначено як присутнього",
+  "Členský QR":"QR-код учасника", "Členský QR kód: ":"QR-код учасника: ", "Čo si priniesť alebo na čo sa pripraviť…":"Що взяти із собою або до чого підготуватися…",
+  "Dáš nám vedieť, či prídeš?":"Повідомиш, чи зможеш прийти?", "Dátum od nesmie byť neskôr než dátum do.":"Початкова дата не може бути пізнішою за кінцеву.", "Dochádzka ":"Відвідуваність ",
+  "Heslo bolo zmenené.":"Пароль змінено.", "Hľadať adresáta":"Пошук одержувача", "Hľadať člena":"Пошук учасників", "Hľadať člena alebo trénera…":"Пошук учасника або тренера…",
+  "Hľadať konverzáciu":"Пошук розмов", "Hľadať konverzáciu…":"Пошук розмов…", "Hľadať ľudí…":"Пошук людей…", "Hľadať podľa mena…":"Пошук за ім’ям…", "Hľadať účastníkov":"Пошук учасників",
+  "Inštalácia DroneSoccer LF":"Установлення DroneSoccer LF", "Inštalačný dialóg sa nepodarilo otvoriť. Použi menu prehliadača.":"Не вдалося відкрити вікно встановлення. Скористайтеся меню браузера.",
+  "Koniec musí nasledovať po začiatku.":"Час завершення має бути пізнішим за час початку.", "Maj klub vždy poruke":"Клуб завжди під рукою", "Môj členský QR":"Мій QR-код учасника",
+  "Nahrať dokument":"Завантажити документ", "Nahrávanie sa nepodarilo.":"Не вдалося завантажити файл.", "Nainštalovať aplikáciu":"Установити застосунок", "Najprv vyber účasť.":"Спочатку виберіть відповідь щодо участі.",
+  "Najviac 5 príloh, spolu najviac 5 MB.":"До 5 вкладень загальним розміром не більше 5 МБ.", "Napíš správu…":"Напишіть повідомлення…", "Nasledujúci mesiac":"Наступний місяць",
+  "Nastavenia inštalácie boli uložené.":"Налаштування встановлення збережено.", "Natrvalo vymazať oznam aj prílohy? Bez odoslania upozornenia?":"Назавжди видалити оголошення та вкладення без надсилання сповіщення?",
+  "Natrvalo vymazať oznam aj prílohy? Bez odoslania upozornenia.":"Назавжди видалити оголошення та вкладення без надсилання сповіщення?",
+  "Natrvalo vymazať túto udalosť aj jej prihlášky, dochádzku a súvisiace automatické oznamy? Bez odoslania upozornenia. Táto akcia sa nedá vrátiť.":"Назавжди видалити цю подію, відповіді щодо участі, відвідуваність і пов’язані автоматичні оголошення без сповіщення? Цю дію неможливо скасувати.",
+  "Neplánovaný tréning":"Позапланове тренування", "Nepodarilo sa zistiť stav upozornení.":"Не вдалося перевірити стан сповіщень.", "Nová skupina":"Нова група", "Nová udalosť":"Нова подія",
+  "Obnoviť členský QR? Starý kód okamžite prestane platiť. Člen si nový zobrazí vo svojej appke.":"Скинути QR-код учасника? Старий код одразу перестане діяти. Учасник побачить новий у застосунку.",
+  "Otvára sa…":"Відкривається…", "Povoľ upozornenia v nastaveniach prehliadača alebo zariadenia.":"Дозвольте сповіщення в налаштуваннях браузера або пристрою.", "Pozvať člena":"Запросити учасника",
+  "Predchádzajúci mesiac":"Попередній місяць", "Pridať cvičenie do knižnice":"Додати вправу до бібліотеки", "Pridať dokument":"Додати документ", "Prihlásiť sa":"Увійти",
+  "Príloha sa nenahrala.":"Не вдалося завантажити вкладення.", "Profil bol uložený.":"Профіль збережено.", "Push upozornenia na tomto zariadení nie sú zapnuté.":"Push-сповіщення на цьому пристрої вимкнені.",
+  "Skryť kartu teraz":"Приховати картку", "Skupina trénerov":"Група тренерів", "Skupinová konverzácia":"Групова розмова", "Späť na konverzácie":"Назад до розмов",
+  "Spracovať kód":"Обробити код", "Tabuľka dochádzky členov, posúvateľná vodorovne aj zvislo":"Таблиця відвідуваності учасників із горизонтальним і вертикальним прокручуванням",
+  "Tento prehliadač zatiaľ neponúka push. Na iPhone otvor aplikáciu pridanú na plochu (iOS 16.4 alebo novší).":"Цей браузер поки не підтримує push-сповіщення. На iPhone відкрийте застосунок, доданий на головний екран (iOS 16.4 або новіша версія).",
+  "Toto zariadenie je prihlásené na push upozornenia.":"Цей пристрій підписаний на push-сповіщення.", "Tvoja účasť":"Твоя відповідь щодо участі", "Udalosť sa už začala":"Подія вже розпочалася",
+  "Uložiť skupinu":"Зберегти групу", "Uložiť výber upozornení":"Зберегти налаштування сповіщень", "Uložiť záznam":"Зберегти запис",
+  "Upozornenia sú zablokované. Povoľ ich v nastaveniach prehliadača alebo zariadenia.":"Сповіщення заблоковано. Дозвольте їх у налаштуваннях браузера або пристрою.",
+  "Upraviť poznámku":"Редагувати примітку", "Upraviť skupinu":"Редагувати групу", "Všetko máš prečítané":"Усе прочитано", "Vyber aspoň jedného adresáta.":"Виберіть принаймні одного одержувача.",
+  "Vyber aspoň jedného ďalšieho účastníka.":"Виберіть принаймні ще одного учасника.", "Vyber PDF s veľkosťou najviac 5 MB.":"Виберіть PDF-файл розміром до 5 МБ.",
+  "Výber upozornení bol uložený.":"Налаштування сповіщень збережено.", "Vybraní adresáti":"Вибрані одержувачі", "Vybrať uložené miesto":"Вибрати збережене місце",
+  "Vytvoriť pozvánku":"Створити запрошення", "Začať konverzáciu":"Почати розмову", "Zavrieť poznámku":"Закрити примітку",
+  "Zrušiť udalosť a zverejniť oznam pre tím? Udalosť zostane v kalendári označená ako zrušená.":"Скасувати подію та опублікувати оголошення для команди? Подія залишиться в календарі зі статусом «Скасовано».",
+  "Zverejniť oznam":"Опублікувати оголошення"
+});
+
+Object.assign(englishExtra, {
+  "+ Pridať náhradníka":"+ Add substitute", "+ Priradiť hráča":"+ Assign player", "História zmien oprávnení":"Permission change history", "Hľadať v oprávneniach":"Search permissions",
+  "Kritérium úspechu:":"Success criterion:", "Menné hlasy":"Named votes", "Nabudúce:":"Next time:", "Nabíjačka":"Charger", "Načítavam členov…":"Loading members…",
+  "Načítať históriu":"Load history", "Nemáš prístup k udalostiam.":"You don't have access to events.", "Nie je naplánovaná ďalšia udalosť.":"No further event is scheduled.",
+  "Náhradníci":"Substitutes", "Náhľad v tejto relácii. Údaje sa v náhľade nemenia.":"Preview for this session. Data cannot be changed in preview mode.", "Náročné:":"Difficult:",
+  "Oboznámenie s dokumentom je potvrdené.":"Document acknowledgement confirmed.", "Odobrať termín":"Remove event", "Odpovede na nomináciu":"Lineup responses", "Oprávnenia rolí":"Role permissions",
+  "Otvoriť detail zariadenia":"Open equipment details", "Otvoriť náhľad":"Open preview", "Otvoriť tréning":"Open training", "Ovládač":"Controller", "Potvrdenia oboznámenia":"Document acknowledgements",
+  "Potvrdiť prevzatie":"Confirm receipt", "Poznámka pre tím":"Note for the team", "Požiadaj trénera o zaevidovanie.":"Ask a coach to register it.",
+  "Pre tento filter zatiaľ nie je zaevidované žiadne zariadenie.":"No equipment has been registered for this filter yet.", "Pridaj odkazy v úprave hlavnej stránky.":"Add links in the home page editor.",
+  "Pridať termín":"Add event", "Pridelené používateľovi":"Assigned to user", "Pridelené vybavenie":"Assigned equipment", "Prideliť používateľovi":"Assign to user",
+  "Privítanie a upozornenia zostávajú zobrazené.":"Welcome and alerts will remain visible.", "Práva konkrétneho člena":"Individual member permissions", "Príjemca":"Recipient", "Rozpracované oznamy":"Draft announcements",
+  "Schváliť tento termín":"Approve this event", "Späť na Superadmina":"Back to system administrator", "Stiahnuť návrh":"Download proposal", "Termín vrátenia":"Return due date",
+  "Uložiť ako koncept":"Save as draft", "Uložiť oprávnenia":"Save permissions", "Uložiť zostavu":"Save lineup", "Upraviť koncept":"Edit draft", "Upraviť označenie":"Edit label",
+  "Uzavrieť hlasovanie":"Close voting", "V tomto období nie sú žiadne záznamy pre zobrazené zariadenia.":"There are no records for the displayed equipment in this period.", "Vyber člena":"Select a member",
+  "Vyskúšať ako rola":"Preview as role", "Vyžiadať od členov potvrdenie, že sa oboznámili s dokumentom?":"Ask members to confirm that they have read the document?", "Všetky oblasti":"All categories", "Všetky úrovne":"All levels",
+  "Zahodiť zmeny":"Discard changes", "Zamietnuť návrh":"Reject proposal", "Zapísať vrátenie":"Record return", "Zatiaľ nie je naplánovaná žiadna udalosť.":"No event has been scheduled yet.",
+  "Zobraziť práva":"View permissions", "Zručnosti":"Skills", "Zrušiť návrh":"Cancel proposal", "Zrušiť zápožičku":"Cancel equipment loan", "Zverejniť":"Publish", "Zápožičky":"Equipment loans",
+  "Časová os zariadení":"Equipment timeline", "Ďalšie úkony":"More actions", "Žiadne cvičenie nezodpovedá filtrom.":"No drills match the filters.", "Žiadne čakajúce žiadosti.":"No pending requests.",
+  "Načítavajú sa udalosti…":"Loading events…"
+});
+Object.assign(ukrainianExtra, {
+  "+ Pridať náhradníka":"+ Додати запасного", "+ Priradiť hráča":"+ Призначити гравця", "História zmien oprávnení":"Історія змін дозволів", "Hľadať v oprávneniach":"Пошук дозволів",
+  "Kritérium úspechu:":"Критерій успіху:", "Menné hlasy":"Іменне голосування", "Nabudúce:":"Наступного разу:", "Nabíjačka":"Зарядний пристрій", "Načítavam členov…":"Завантаження учасників…",
+  "Načítať históriu":"Завантажити історію", "Nemáš prístup k udalostiam.":"У вас немає доступу до подій.", "Nie je naplánovaná ďalšia udalosť.":"Наступної події не заплановано.",
+  "Náhradníci":"Запасні гравці", "Náhľad v tejto relácii. Údaje sa v náhľade nemenia.":"Попередній перегляд для цього сеансу. У режимі перегляду дані не змінюються.", "Náročné:":"Було складно:",
+  "Oboznámenie s dokumentom je potvrdené.":"Ознайомлення з документом підтверджено.", "Odobrať termín":"Видалити подію", "Odpovede na nomináciu":"Відповіді щодо складу", "Oprávnenia rolí":"Дозволи ролей",
+  "Otvoriť detail zariadenia":"Відкрити відомості про обладнання", "Otvoriť náhľad":"Відкрити попередній перегляд", "Otvoriť tréning":"Відкрити тренування", "Ovládač":"Пульт керування", "Potvrdenia oboznámenia":"Підтвердження ознайомлення з документом",
+  "Potvrdiť prevzatie":"Підтвердити отримання", "Poznámka pre tím":"Примітка для команди", "Požiadaj trénera o zaevidovanie.":"Попросіть тренера зареєструвати обладнання.",
+  "Pre tento filter zatiaľ nie je zaevidované žiadne zariadenie.":"Для цього фільтра обладнання ще не зареєстровано.", "Pridaj odkazy v úprave hlavnej stránky.":"Додавайте посилання в редакторі головної сторінки.",
+  "Pridať termín":"Додати подію", "Pridelené používateľovi":"Призначено користувачу", "Pridelené vybavenie":"Призначене обладнання", "Prideliť používateľovi":"Призначити користувачу",
+  "Privítanie a upozornenia zostávajú zobrazené.":"Привітання та сповіщення залишатимуться видимими.", "Práva konkrétneho člena":"Дозволи окремого учасника", "Príjemca":"Одержувач", "Rozpracované oznamy":"Чернетки оголошень",
+  "Schváliť tento termín":"Підтвердити цю подію", "Späť na Superadmina":"Назад до системного адміністратора", "Stiahnuť návrh":"Завантажити пропозицію", "Termín vrátenia":"Кінцевий термін повернення",
+  "Uložiť ako koncept":"Зберегти як чернетку", "Uložiť oprávnenia":"Зберегти дозволи", "Uložiť zostavu":"Зберегти склад", "Upraviť koncept":"Редагувати чернетку", "Upraviť označenie":"Редагувати позначку",
+  "Uzavrieť hlasovanie":"Закрити голосування", "V tomto období nie sú žiadne záznamy pre zobrazené zariadenia.":"За цей період для показаного обладнання записів немає.", "Vyber člena":"Виберіть учасника",
+  "Vyskúšať ako rola":"Переглянути від імені ролі", "Vyžiadať od členov potvrdenie, že sa oboznámili s dokumentom?":"Попросити учасників підтвердити ознайомлення з документом?", "Všetky oblasti":"Усі категорії", "Všetky úrovne":"Усі рівні",
+  "Zahodiť zmeny":"Скасувати зміни", "Zamietnuť návrh":"Відхилити пропозицію", "Zapísať vrátenie":"Записати повернення", "Zatiaľ nie je naplánovaná žiadna udalosť.":"Подію ще не заплановано.",
+  "Zobraziť práva":"Переглянути дозволи", "Zručnosti":"Навички", "Zrušiť návrh":"Скасувати пропозицію", "Zrušiť zápožičku":"Скасувати видачу обладнання", "Zverejniť":"Опублікувати", "Zápožičky":"Видача обладнання",
+  "Časová os zariadení":"Часова шкала обладнання", "Ďalšie úkony":"Інші дії", "Žiadne cvičenie nezodpovedá filtrom.":"Жодна вправа не відповідає фільтрам.", "Žiadne čakajúce žiadosti.":"Очікуваних запитів немає.",
+  "Načítavajú sa udalosti…":"Завантаження подій…"
+});
