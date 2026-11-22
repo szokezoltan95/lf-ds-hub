@@ -48,6 +48,21 @@ Pred návratom na staršiu verziu je potrebné overiť kompatibilitu jej kódu s
 
 ## Zálohovanie a skúška obnovy
 
+### Archív v Hube
+
+Stránka **Zálohy** používa trvalý zväzok Compose `hub-archive` na serveri. Súbory sa nezverejňujú cez Nginx ako statický obsah. Superadmin v nastaveniach rolí povolí otvorenie stránky a samostatne nastaví zoznam, sťahovanie, vytváranie a mazanie pre databázové zálohy a PDF výkazy. Nové práva sa klubovým rolám automaticky neprideľujú.
+
+Na dôveryhodnom zariadení s nástrojom `age` sa vytvorí pár kľúčov príkazom `age-keygen -o hub-archive-key.txt`. Do serverového `.env` sa do `HUB_ARCHIVE_AGE_RECIPIENT` vloží iba verejný kľúč `age1…`. Súkromný kľúč sa uschová mimo Hubu a overí sa jeho dostupnosť pre obnovu. Po zmene konfigurácie sa služba znova vytvorí cez obvyklý príkaz Compose `up -d --build hub`. Pri prázdnej hodnote fungujú PDF výkazy, databázový export čaká na nastavenie.
+
+- Denne od 02:00 sa vytvorí šifrovaný export PostgreSQL. Databázové zálohy staré 30 dní sa pri automatickej údržbe odstránia. Platí to aj pre ručne vytvorené databázové zálohy.
+- V pondelok od 03:00 sa vytvorí výkaz vybavenia za posledný uzavretý týždeň. Prvý deň mesiaca od 03:00 vznikne mesačný výkaz za predchádzajúci mesiac.
+- Automatizácia používa čas `Europe/Bratislava` a kontroluje termíny každých päť minút, kým Hub beží. Po odstávke dobehne najnovšie splatné obdobia. Staršie uzavreté obdobia sa dajú vygenerovať ručne. Ručný export vytvorí nový súbor a PDF výkazy nemajú automatickú rotáciu.
+- Mesačný výkaz používa aktuálne dostupné záznamy. Zobrazuje skutočnú dochádzku a chýbajúci zápis odlišne a pri dokumentoch s aktuálne zapnutou požiadavkou na oboznámenie uvádza potvrdenia do konca obdobia. Historické údaje o zmenách oprávnení a zapnutí požiadavky sa spätne nedopočítavajú.
+
+Stav automatických úloh sa zapisuje do logu služby `hub`. Pri skúške obnovy sa stiahnutá záloha `.dump.age` dešifruje lokálne príkazom `age --decrypt -i hub-archive-key.txt -o hub-backup.dump STIAHNUTY_SUBOR.dump.age` a obnoví do oddelenej databázy podľa postupu nižšie. Exporty a dáta sú na tej istej VM, preto strata celej VM môže zasiahnuť oboje.
+
+### Ručná záloha a obnova
+
 Databáza je uložená vo zväzku Compose `hub-data`. V príklade sa používa produkčná konfigurácia. Pri lokálnom nasadení sa namiesto `compose.thrust.yml` používa súbor `compose.local.yml`.
 
 ```sh

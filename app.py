@@ -5,6 +5,7 @@ import json
 from threading import Event, Thread
 import push_service
 import permissions as access
+import archive_service
 
 import hmac
 import os
@@ -25,9 +26,9 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 import psycopg
 from psycopg.types.json import Jsonb
 import qrcode
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from pydantic import AliasChoices, AwareDatetime, BaseModel, Field, StringConstraints, TypeAdapter, model_validator
@@ -199,11 +200,17 @@ async def lifespan(_app):
     stop = Event()
     worker = Thread(target=push_service.worker, args=(connect, stop, PUBLIC_URL), daemon=True)
     worker.start()
+    archiver = None
+    if os.environ.get("HUB_ARCHIVE_DIR"):
+        archiver = Thread(target=archive_service.worker, args=(connect, stop), daemon=True)
+        archiver.start()
     try:
         yield
     finally:
         stop.set()
         worker.join(timeout=12)
+        if archiver is not None:
+            archiver.join(timeout=2)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
@@ -3180,6 +3187,106 @@ def push_notification(notification_id:int, conn:DB, user:User):
         elif user['id'] not in (msg['sender_id'],msg['recipient_id']):
             raise HTTPException(404,'Správa sa nenašla.')
     return {'title':item['title'],'path':item['path'],'channel':item['channel']}
+
+
+class ArchiveInput(BaseModel):
+    kind: Literal["database", "weekly", "monthly"]
+    period: CalendarDate | None = None
+
+
+archive_jobs = {}
+
+
+def archive_permission(kind, action):
+    category = "database" if kind == "database" else "reports"
+    return f"backups.{category}.{action}"
+
+
+def archive_file(name, user, action):
+    kind = archive_service.file_kind(name)
+    if kind is None:
+        raise HTTPException(404, "Súbor sa nenašiel.")
+    require(user, archive_permission(kind, action))
+    path = archive_service.root() / name
+    if path.is_symlink() or not path.is_file():
+        raise HTTPException(404, "Súbor sa nenašiel.")
+    return path, kind
+
+
+@api.get("/backups")
+def archive_list(user: User):
+    require(user, "backups.database.read", "backups.reports.read")
+    kinds = {kind for kind in archive_service.KINDS if access.allows(user, archive_permission(kind, "read"))}
+    enabled = bool(os.environ.get("HUB_ARCHIVE_DIR"))
+    return {
+        "enabled": enabled,
+        "database_configured": archive_service.database_configured() if "database" in kinds else None,
+        "files": [row for row in archive_service.list_files() if row["kind"] in kinds] if enabled else [],
+        "jobs": {kind: archive_jobs[kind] for kind in kinds if kind in archive_jobs},
+    }
+
+
+@api.post("/backups", status_code=202)
+def archive_generate(data: ArchiveInput, tasks: BackgroundTasks, user: User):
+    require(user, archive_permission(data.kind, "generate"))
+    if not os.environ.get("HUB_ARCHIVE_DIR"):
+        raise HTTPException(503, "Úložisko záloh nie je nastavené.")
+    if data.kind == "database" and not archive_service.database_configured():
+        raise HTTPException(409, "Na vytvorenie zálohy treba nastaviť verejný šifrovací kľúč.")
+    today = datetime.now(CLUB_ZONE).date()
+    start = data.period or archive_service.default_start(data.kind, today)
+    if data.kind != "database":
+        valid_start = start.weekday() == 0 if data.kind == "weekly" else start.day == 1
+        if not valid_start or start.year < 2000 or start >= today or archive_service.period(data.kind, start)[1] > today:
+            raise HTTPException(422, "Vyber začiatok uzavretého týždňa alebo mesiaca.")
+    else:
+        start = today
+    lease = archive_service.job_lock()
+    try:
+        lease.__enter__()
+    except BlockingIOError:
+        raise HTTPException(409, "Práve sa vytvára záloha alebo výkaz. Skús to o chvíľu.") from None
+
+    def run():
+        try:
+            name = archive_service.generate(connect, data.kind, start)
+            archive_service.LOG.info("Archive created by member %s: %s", user["id"], name)
+            archive_jobs[data.kind] = "done"
+        except Exception:
+            archive_service.LOG.exception("Manual archive failed: %s", data.kind)
+            archive_jobs[data.kind] = "failed"
+        finally:
+            lease.__exit__(None, None, None)
+
+    archive_jobs[data.kind] = "running"
+    tasks.add_task(run)
+    return {"status": "running"}
+
+
+@api.get("/backups/{name}")
+def archive_download(name: str, user: User):
+    path, kind = archive_file(name, user, "download")
+    try:
+        stream = path.open("rb")
+    except FileNotFoundError:
+        raise HTTPException(404, "Súbor sa nenašiel.") from None
+
+    def chunks():
+        with stream:
+            while chunk := stream.read(256 * 1024):
+                yield chunk
+
+    return StreamingResponse(chunks(), media_type="application/octet-stream" if kind == "database" else "application/pdf",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"',
+                                      "Content-Length": str(os.fstat(stream.fileno()).st_size)})
+
+
+@api.delete("/backups/{name}")
+def archive_delete(name: str, user: User):
+    path, _ = archive_file(name, user, "delete")
+    path.unlink(missing_ok=True)
+    archive_service.LOG.info("Archive deleted by member %s: %s", user["id"], name)
+    return {"ok": True}
 
 
 app.include_router(api)

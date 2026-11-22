@@ -6,6 +6,7 @@ PAGES = {
     "members": "Členovia", "team": "Tímy a zostavy", "development": "Rozvoj hráčov",
     "drills": "Knižnica cvičení", "equipment": "Vybavenie", "documents": "Dokumenty",
     "profile": "Profil",
+    "backups": "Zálohy",
 }
 BLOCKS = {
     "events": "Udalosti", "rsvp": "Účasť", "places": "Miesta",
@@ -16,6 +17,7 @@ BLOCKS = {
     "lineup": "Zostavy", "skills": "Hodnotenia", "library": "Cvičenia",
     "assets": "Evidencia", "battery": "Batérie", "service": "Prevádzka a servis",
     "loans": "Zápožičky a pridelenia",
+    "database": "Databázové zálohy", "reports": "PDF výkazy",
 }
 # Legacy rule: r = page read, w = page edit; s = staff, p = player,
 # l = club leadership, c = trainer role, n = new (explicitly grant after migration).
@@ -160,6 +162,14 @@ documents.files.delete ws Odstrániť dokument
 documents.files.ack_config n Vyžiadať potvrdenie oboznámenia
 documents.files.acknowledge n Potvrdiť vlastné oboznámenie
 documents.files.ack_list n Zobraziť potvrdenia oboznámenia
+backups.database.read n Zobraziť databázové zálohy
+backups.database.download n Stiahnuť databázové zálohy
+backups.database.generate n Vytvoriť databázovú zálohu
+backups.database.delete n Odstrániť databázovú zálohu
+backups.reports.read n Zobraziť PDF výkazy
+backups.reports.download n Stiahnuť PDF výkazy
+backups.reports.generate n Vytvoriť PDF výkaz
+backups.reports.delete n Odstrániť PDF výkaz
 """
 CAPABILITIES = {
     key: (rule, label)
@@ -195,6 +205,8 @@ def dependencies(key):
     }
     if key in prerequisites:
         keys.append(prerequisites[key])
+    if page == "backups" and len(parts) == 2 and parts[1] != "read":
+        keys.append(f"backups.{parts[0]}.read")
     if key.startswith("calendar.proposals.") and key != "calendar.proposals.read":
         keys.append("calendar.proposals.read")
     if key in {"calendar.rsvp.respond", "calendar.rsvp.reconfirm", "calendar.events.history"}:
@@ -344,6 +356,10 @@ delete_document documents.files.delete
 configure_document_ack documents.files.ack_config
 acknowledge_document documents.files.acknowledge
 list_document_ack documents.files.ack_list
+archive_list @action
+archive_generate @action
+archive_download @action
+archive_delete @action
 conversations messages.chat.read
 contacts @action
 group_detail messages.chat.read

@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {createRoot} from "react-dom/client";
 import {Drone, Gamepad2, Zap, Menu, X, House, CalendarDays, MessageCircle, Megaphone, Users, Battery, Boxes, ShieldCheck, Construction, BookOpen, Timer,
   LogOut, Bell, Plus, ChevronLeft, ChevronRight, MapPin, Clock, Check, CircleHelp,
-  Search, ScanLine, QrCode, ClipboardCheck, Pin, FileText, Download, Trash2, ArrowUpRight, Settings2, Send, CheckCheck, Pencil, SmilePlus, Heart, MoveUp, MoveDown} from "lucide-react";
+  Search, ScanLine, QrCode, ClipboardCheck, Pin, FileText, Download, Trash2, Archive, ArrowUpRight, Settings2, Send, CheckCheck, Pencil, SmilePlus, Heart, MoveUp, MoveDown} from "lucide-react";
 import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-ext-400.css";
 import "@fontsource/dm-sans/latin-600.css";
@@ -2140,6 +2140,76 @@ function Documents({refresh}) {
   </>;
 }
 
+const archiveKinds = {database: "Databáza", weekly: "Týždenné PDF", monthly: "Mesačné PDF"};
+const archiveCategory = kind => kind === "database" ? "database" : "reports";
+
+function Archives() {
+  const can = useRight();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [period, setPeriod] = useState("");
+  const readable = can("backups.database.read") || can("backups.reports.read");
+  const kinds = Object.keys(archiveKinds).filter(kind => can("backups." + archiveCategory(kind) + ".generate"));
+  const [selectedKind, setSelectedKind] = useState(kinds[0]);
+  const kind = kinds.includes(selectedKind) ? selectedKind : kinds[0];
+  async function load() {
+    setData(await api("backups"));
+    setError("");
+  }
+  useEffect(() => {
+    if (!readable) return;
+    const update = () => load().catch(error => setError(error.message));
+    update();
+    const timer = setInterval(update, 4000);
+    return () => clearInterval(timer);
+  }, [readable]);
+  if (!readable) return <Empty icon={Archive}>Na zobrazenie záloh nemáš oprávnenie.</Empty>;
+  return <>
+    {error && <p className="error" role="alert">{error}</p>}
+    {!data && !error && <p role="status">Načítava sa…</p>}
+    {data && !data.enabled && <p>Úložisko záloh nie je nastavené.</p>}
+    {data?.enabled && <>
+      {data.database_configured === false && <p className="muted">Databázové zálohy sa spustia po nastavení verejného šifrovacieho kľúča na serveri.</p>}
+      {kind && <section className="card">
+        <Form label="Vytvoriť zálohu alebo výkaz" submit={async () => {
+          const start = kind === "monthly" && period ? period + "-01" : period;
+          await api("backups", "POST", {kind, period: kind !== "database" && start ? start : null});
+          await load();
+        }}>
+          <label>Typ výstupu<select value={kind} onChange={event => {
+            setSelectedKind(event.target.value);
+            setPeriod("");
+          }}>{kinds.map(type => <option key={type} value={type}>{archiveKinds[type]}</option>)}</select></label>
+          {kind !== "database" && <label>{kind === "weekly" ? "Pondelok zvoleného týždňa" : "Mesiac"}
+            <input type={kind === "weekly" ? "date" : "month"} value={period} onChange={event => setPeriod(event.target.value)} />
+            <span className="meta">Bez výberu sa použije posledné uzavreté obdobie.</span>
+          </label>}
+        </Form>
+      </section>}
+      {Object.entries(data.jobs).map(([type, status]) => <p key={type} className={status === "failed" ? "error" : "meta"} role="status">
+        {archiveKinds[type]} · {status === "running" ? "Vytvára sa…" : status === "done" ? "Vytvorené" : "Vytvorenie zlyhalo"}
+      </p>)}
+      <div className="card flush">
+        {data.files.length ? <ul className="people-list document-list">{data.files.map(file => {
+          const category = archiveCategory(file.kind);
+          return <li key={file.name}>
+            <div className="document-title"><strong>{archiveKinds[file.kind]} · {file.period}</strong>
+              <span className="meta">{date(file.created_at)} · {Math.max(1, Math.round(file.size / 1024))} kB</span>
+            </div>
+            {can("backups." + category + ".download") && <a className="icon-button"
+              href={new URL("api/backups/" + encodeURIComponent(file.name), base)} aria-label={"Stiahnuť " + file.name}><Download size={19} /></a>}
+            {can("backups." + category + ".delete") && <Action className="icon-button danger" run={async () => {
+              if (!window.confirm("Odstrániť súbor " + file.name + "?")) return;
+              await api("backups/" + encodeURIComponent(file.name), "DELETE");
+              await load();
+            }}><Trash2 size={18} /><span className="sr-only">Odstrániť {file.name}</span></Action>}
+          </li>;
+        })}</ul> : <Empty icon={Archive}>V archíve zatiaľ nie sú žiadne súbory.</Empty>}
+      </div>
+    </>}
+  </>;
+}
+
 function InstallPanel({installation, install}) {
   if (installation.installed) return <section className="card">
     <p className="meta"><CheckCheck size={18} />Aplikácia je nainštalovaná.</p>
@@ -2501,6 +2571,7 @@ const navigation = [
   ["messages", "Správy", MessageCircle], ["announcements", "Oznamy", Megaphone],
   ["members", "Členovia", Users], ["team", "Tímy a zostavy", Users], ["development", "Rozvoj hráčov", Users], ["drills", "Knižnica cvičení", BookOpen], ["equipment", "Vybavenie", Boxes],
   ["documents", "Dokumenty", FileText],
+  ["backups", "Zálohy", Archive],
 ];
 
 const dashboardThemes = [
@@ -2961,6 +3032,7 @@ function App() {
           {currentPage === "drills" && hasRight(user,"drills.library.read") && <DrillLibrary />}
           {currentPage === "equipment" && <Batteries key={user.id + ":" + activeBattery + ":" + user.permissions.join(",")} initialCode={activeBattery} />}
           {currentPage === "documents" && <Documents refresh={refresh} />}
+          {currentPage === "backups" && <Archives />}
           {currentPage === "profile" && hasRight(user,"profile.open") && <Profile user={user} reloadUser={loadUser} installation={installation} install={install} saveInstallPreferences={saveInstallPreferences} openCard={()=>setCardMember({self:true})} languagePreference={languagePreference} onLanguageChange={changeLanguagePreference} />}
         </>}
       </>}
