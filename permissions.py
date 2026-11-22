@@ -6,7 +6,7 @@ PAGES = {
     "members": "Členovia", "team": "Tímy a zostavy", "development": "Rozvoj hráčov",
     "drills": "Knižnica cvičení", "equipment": "Vybavenie", "documents": "Dokumenty",
     "profile": "Profil",
-    "backups": "Zálohy",
+    "backups": "Reporty",
 }
 BLOCKS = {
     "events": "Udalosti", "rsvp": "Účasť", "places": "Miesta",

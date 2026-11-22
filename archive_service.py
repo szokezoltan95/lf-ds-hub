@@ -27,6 +27,7 @@ EQUIPMENT_ACTIONS = dict(
     note="Poznámka", used="Použitie", charged="Nabitie", discharged="Vybitie",
     stored="Uskladnenie", storage_exit="Vydanie zo skladu", damaged="Poškodenie",
 )
+EQUIPMENT_KINDS = dict(battery="Batéria", drone="Dron", controller="Ovládač", charger="Nabíjačka")
 
 
 def root():
@@ -141,7 +142,32 @@ def report_data(conn, kind, begin, end):
             WHERE current.action='assigned' ORDER BY current.code
         """, (dates[1],)).fetchall()
         if kind == "weekly":
-            return dates, loans, events, assignments, [], []
+            devices = conn.execute("""
+                SELECT code, label, 'battery' AS kind FROM batteries
+                UNION ALL
+                SELECT code, label, kind FROM equipment_assets
+                ORDER BY code
+            """).fetchall()
+            cycles = conn.execute("""
+                SELECT discharged.code, count(*) AS cycles
+                FROM battery_events discharged
+                WHERE discharged.action='discharged'
+                  AND discharged.created_at >= %s AND discharged.created_at < %s
+                  AND EXISTS (
+                    SELECT 1 FROM battery_events charged
+                    WHERE charged.code=discharged.code AND charged.action='charged'
+                      AND charged.id < discharged.id
+                      AND NOT EXISTS (
+                        SELECT 1 FROM battery_events previous_discharge
+                        WHERE previous_discharge.code=discharged.code
+                          AND previous_discharge.action='discharged'
+                          AND previous_discharge.id > charged.id
+                          AND previous_discharge.id < discharged.id
+                      )
+                  )
+                GROUP BY discharged.code
+            """, dates).fetchall()
+            return dates, loans, events, assignments, [], [], devices, cycles
         attendance = conn.execute("""
             SELECT t.id, t.title, t.starts_at, m.name, p.attended
             FROM trainings t LEFT JOIN participation p ON p.training_id=t.id
@@ -164,7 +190,7 @@ def report_data(conn, kind, begin, end):
             WHERE d.requires_acknowledgement AND d.created_at < %s
             ORDER BY d.title, e.name, e.id
         """, (dates[1], dates[1])).fetchall()
-    return dates, loans, events, assignments, attendance, confirmations
+    return dates, loans, events, assignments, attendance, confirmations, [], []
 
 
 def date_label(value):
@@ -177,7 +203,7 @@ def date_label(value):
 
 def render_report(conn, kind, begin, end, output):
     from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
@@ -192,7 +218,7 @@ def render_report(conn, kind, begin, end, output):
                              spaceBefore=12, spaceAfter=6, keepWithNext=True)
     title_style = ParagraphStyle("title", parent=heading, fontSize=16, leading=21)
     title = "Týždenná evidencia vybavenia" if kind == "weekly" else "Mesačný výkaz klubovej evidencie"
-    dates, loans, events, assignments, attendance, confirmations = report_data(conn, kind, begin, end)
+    dates, loans, events, assignments, attendance, confirmations, devices, cycles = report_data(conn, kind, begin, end)
     cutoff = dates[1]
     story = [Paragraph("Drone Soccer LF TUKE", normal), Paragraph(title, title_style),
              Paragraph(f"{date_label(begin)} – {date_label(end - timedelta(days=1))}", normal),
@@ -236,18 +262,41 @@ def render_report(conn, kind, begin, end, output):
             [(r["code"], r["label"], r["name"], date_label(r["created_at"])) for r in assignments],
             [70, 166, 177, 102])
     if kind == "weekly":
-        # One row per item and action rather than every individual scan.
         totals = {}
         for row in events:
-            key = (row["code"], row["label"], row["action"])
-            totals[key] = totals.get(key, 0) + 1
-        section("Použitie a servis vybavenia", ["Kód", "Vybavenie", "Udalosť", "Počet"],
-                [(code, label, EQUIPMENT_ACTIONS.get(action, action), count)
-                 for (code, label, action), count in sorted(totals.items())], [70, 215, 175, 55])
-        section("Poruchy, poškodenia a opravy", ["Dátum", "Kód", "Vybavenie", "Udalosť"],
-                [(date_label(r["created_at"]), r["code"], r["label"], EQUIPMENT_ACTIONS[r["action"]])
-                 for r in events if r["action"] in {"fault", "damaged", "repair", "retired"}],
-                [102, 70, 198, 145])
+            per_device = totals.setdefault(row["code"], {})
+            per_device[row["action"]] = per_device.get(row["action"], 0) + 1
+        cycle_counts = {row["code"]: row["cycles"] for row in cycles}
+
+        def count(actions, item):
+            return sum(totals.get(item["code"], {}).get(action, 0) for action in actions)
+
+        def other_actions(item):
+            actions = ("assigned", "returned", "retired", "note", "stored", "storage_exit")
+            return "; ".join(f"{EQUIPMENT_ACTIONS[action]} {count((action,), item)}"
+                              for action in actions if count((action,), item)) or "—"
+
+        rows = []
+        for item in devices:
+            battery = item["kind"] == "battery"
+            service_actions = ("repair", "maintenance", "propeller_replacement", "motor_replacement")
+            rows.append((
+                item["code"], f"{EQUIPMENT_KINDS.get(item['kind'], item['kind'])} · {item['label']}",
+                count(("charged",), item) if battery else "—",
+                count(("discharged",), item) if battery else "—",
+                count(("used",), item) if battery else count(("training",), item),
+                cycle_counts.get(item["code"], 0) if battery else "—",
+                count(("inspection", "battery_check"), item),
+                count(("fault", "damaged"), item),
+                count(service_actions, item),
+                other_actions(item),
+            ))
+        section("Použitie a servis vybavenia",
+                ["Kód", "Zariadenie", "Nabité", "Vybité", "Použitie / tréning", "Cykly*", "Kontroly", "Poruchy", "Opravy / servis", "Ostatné úkony"],
+                rows, [58, 148, 47, 47, 61, 42, 52, 48, 82, 135])
+        story.append(Paragraph(
+            "* Evidovaný cyklus znamená udalosť „Vybité“, ktorej predchádza nabitie bez medziľahlého vybitia. "
+            "Nejde o výpočet úplných ekvivalentných cyklov podľa kapacity batérie.", normal))
     else:
         section("Potvrdenia dokumentov", ["Dokument", "Člen", "Potvrdené do konca obdobia"],
                 [(r["title"], r["name"], date_label(r["created_at"]) if r["created_at"] else "Bez potvrdenia")
@@ -256,9 +305,10 @@ def render_report(conn, kind, begin, end, output):
     def footer(canvas, doc):
         canvas.setFont("HubSans", 8)
         canvas.drawString(40, 23, "Interná klubová evidencia")
-        canvas.drawRightString(A4[0] - 40, 23, f"Strana {doc.page}")
+        canvas.drawRightString(doc.pagesize[0] - 40, 23, f"Strana {doc.page}")
 
-    SimpleDocTemplate(output, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=32,
+    page_size = landscape(A4) if kind == "weekly" else A4
+    SimpleDocTemplate(output, pagesize=page_size, leftMargin=36, rightMargin=36, topMargin=32,
                       bottomMargin=40, title=title).build(story, onFirstPage=footer, onLaterPages=footer)
 
 

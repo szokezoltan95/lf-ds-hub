@@ -2163,7 +2163,7 @@ function Archives() {
     const timer = setInterval(update, 4000);
     return () => clearInterval(timer);
   }, [readable]);
-  if (!readable) return <Empty icon={Archive}>Na zobrazenie exportov nemáš oprávnenie.</Empty>;
+  if (!readable) return <Empty icon={Archive}>Na zobrazenie reportov nemáš oprávnenie.</Empty>;
   return <>
     {error && <p className="error" role="alert">{error}</p>}
     {!data && !error && <p role="status">Načítava sa…</p>}
@@ -2571,7 +2571,7 @@ const navigation = [
   ["messages", "Správy", MessageCircle], ["announcements", "Oznamy", Megaphone],
   ["members", "Členovia", Users], ["team", "Tímy a zostavy", Users], ["development", "Rozvoj hráčov", Users], ["drills", "Knižnica cvičení", BookOpen], ["equipment", "Vybavenie", Boxes],
   ["documents", "Dokumenty", FileText],
-  ["backups", "Exporty", Archive],
+  ["backups", "Reporty", Archive],
 ];
 
 const dashboardThemes = [

@@ -459,7 +459,7 @@ Object.assign(englishExtra, {
   "Vlastná farba":"Custom color", "Vyber úkon.":"Choose an action.", "Vytvoriť zálohu alebo výkaz":"Create an archive or report", "Vytvára sa…":"Generating…",
   "Vyžiadať potvrdenie":"Request acknowledgement", "Všetky akcie bloku":"All block actions", "Založiť zápožičku":"Create an equipment loan", "Zatiaľ nie sú evidované batérie.":"No batteries have been registered yet.",
   "Zatiaľ nie sú žiadne návrhy tréningov.":"There are no training proposals yet.", "Zobraziť potvrdenia":"View acknowledgements", "Zverejniť nomináciu":"Publish lineup",
-  "Čakajúce potvrdenia dokumentov: ":"Pending document acknowledgements: ", "Čaká na prevzatie":"Awaiting collection", "Exporty":"Exports", "Na zobrazenie exportov nemáš oprávnenie.":"You don't have permission to view exports.",
+  "Čakajúce potvrdenia dokumentov: ":"Pending document acknowledgements: ", "Čaká na prevzatie":"Awaiting collection", "Exporty":"Exports", "Na zobrazenie exportov nemáš oprávnenie.":"You don't have permission to view exports.", "Reporty":"Reports", "Na zobrazenie reportov nemáš oprávnenie.":"You don't have permission to view reports.",
   "Typ výstupu":"Export type", "Úložisko záloh nie je nastavené.":"The export storage is not configured.", "Databázové zálohy sa spustia po nastavení verejného šifrovacieho kľúča na serveri.":"Database exports will be available after a public encryption key is configured on the server.",
   "Bez výberu sa použije posledné uzavreté obdobie.":"If no period is selected, the most recently completed period will be used.", "Týždenné PDF reporty":"Weekly PDF reports", "Mesačné PDF reporty":"Monthly PDF reports",
   "V archíve zatiaľ nie sú žiadne súbory.":"There are no exported files yet."
@@ -478,7 +478,7 @@ Object.assign(ukrainianExtra, {
   "Vlastná farba":"Власний колір", "Vyber úkon.":"Виберіть дію.", "Vytvoriť zálohu alebo výkaz":"Створити резервну копію або звіт", "Vytvára sa…":"Створення…",
   "Vyžiadať potvrdenie":"Запросити підтвердження", "Všetky akcie bloku":"Усі дії блоку", "Založiť zápožičku":"Оформити видачу обладнання", "Zatiaľ nie sú evidované batérie.":"Акумулятори ще не зареєстровані.",
   "Zatiaľ nie sú žiadne návrhy tréningov.":"Пропозицій тренувань поки немає.", "Zobraziť potvrdenia":"Переглянути підтвердження", "Zverejniť nomináciu":"Опублікувати склад",
-  "Čakajúce potvrdenia dokumentov: ":"Очікують підтвердження ознайомлення з документами: ", "Čaká na prevzatie":"Очікує отримання", "Exporty":"Експорт", "Na zobrazenie exportov nemáš oprávnenie.":"Немає дозволу на перегляд експортів.",
+  "Čakajúce potvrdenia dokumentov: ":"Очікують підтвердження ознайомлення з документами: ", "Čaká na prevzatie":"Очікує отримання", "Exporty":"Експорт", "Na zobrazenie exportov nemáš oprávnenie.":"Немає дозволу на перегляд експортів.", "Reporty":"Звіти", "Na zobrazenie reportov nemáš oprávnenie.":"Немає дозволу на перегляд звітів.",
   "Typ výstupu":"Тип експорту", "Úložisko záloh nie je nastavené.":"Сховище резервних копій не налаштоване.", "Databázové zálohy sa spustia po nastavení verejného šifrovacieho kľúča na serveri.":"Експорт бази даних стане доступним після налаштування відкритого ключа шифрування на сервері.",
   "Bez výberu sa použije posledné uzavreté obdobie.":"Якщо період не вибрано, буде використано останній завершений період.", "Týždenné PDF reporty":"Щотижневі PDF-звіти", "Mesačné PDF reporty":"Щомісячні PDF-звіти",
   "V archíve zatiaľ nie sú žiadne súbory.":"Експортованих файлів поки немає."

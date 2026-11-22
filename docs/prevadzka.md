@@ -50,7 +50,7 @@ Pred návratom na staršiu verziu je potrebné overiť kompatibilitu jej kódu s
 
 ### Archív v Hube
 
-Stránka **Zálohy** používa trvalý zväzok Compose `hub-archive` na serveri. Súbory sa nezverejňujú cez Nginx ako statický obsah. Superadmin v nastaveniach rolí povolí otvorenie stránky a samostatne nastaví zoznam, sťahovanie, vytváranie a mazanie pre databázové zálohy a PDF výkazy. Nové práva sa klubovým rolám automaticky neprideľujú.
+Stránka **Reporty** používa trvalý zväzok Compose `hub-archive` na serveri. Súbory sa nezverejňujú cez Nginx ako statický obsah. Superadmin v nastaveniach rolí povolí otvorenie stránky a samostatne nastaví zoznam, sťahovanie, vytváranie a mazanie pre databázové zálohy a PDF výkazy. Nové práva sa klubovým rolám automaticky neprideľujú.
 
 Na dôveryhodnom zariadení s nástrojom `age` sa vytvorí pár kľúčov príkazom `age-keygen -o hub-archive-key.txt`. Do serverového `.env` sa do `HUB_ARCHIVE_AGE_RECIPIENT` vloží iba verejný kľúč `age1…`. Súkromný kľúč sa uschová mimo Hubu a overí sa jeho dostupnosť pre obnovu. Po zmene konfigurácie sa služba znova vytvorí cez obvyklý príkaz Compose `up -d --build hub`. Pri prázdnej hodnote fungujú PDF výkazy, databázový export čaká na nastavenie.
 
