@@ -20,16 +20,6 @@ ZONE = ZoneInfo("Europe/Bratislava")
 KINDS = {"database": "dump.age", "weekly": "pdf", "monthly": "pdf"}
 FILENAME = re.compile(r"(database|weekly|monthly)-([0-9-]{10})-(\d{8}T\d{12}Z)-([a-f0-9]{12})\.(dump\.age|pdf)")
 RETENTION = timedelta(days=30)
-EQUIPMENT_ACTIONS = dict(
-    assigned="Pridelenie", returned="Vrátenie", inspection="Kontrola", training="Použitie na tréningu",
-    fault="Porucha", repair="Oprava", maintenance="Údržba", propeller_replacement="Výmena vrtule",
-    motor_replacement="Výmena motora", battery_check="Kontrola batérie", retired="Vyradenie",
-    note="Poznámka", used="Použitie", charged="Nabitie", discharged="Vybitie",
-    stored="Uskladnenie", storage_exit="Vydanie zo skladu", damaged="Poškodenie",
-)
-EQUIPMENT_KINDS = dict(battery="Batéria", drone="Dron", controller="Ovládač", charger="Nabíjačka")
-
-
 def root():
     path = os.environ.get("HUB_ARCHIVE_DIR")
     if not path:
@@ -268,35 +258,75 @@ def render_report(conn, kind, begin, end, output):
             per_device[row["action"]] = per_device.get(row["action"], 0) + 1
         cycle_counts = {row["code"]: row["cycles"] for row in cycles}
 
-        def count(actions, item):
+        def count(item, *actions):
             return sum(totals.get(item["code"], {}).get(action, 0) for action in actions)
 
-        def other_actions(item):
-            actions = ("assigned", "returned", "retired", "note", "stored", "storage_exit")
-            return "; ".join(f"{EQUIPMENT_ACTIONS[action]} {count((action,), item)}"
-                              for action in actions if count((action,), item)) or "—"
+        def details(item, *actions):
+            return "; ".join(f"{label} {count(item, action)}" for action, label in actions
+                              if count(item, action)) or "—"
 
-        rows = []
-        for item in devices:
-            battery = item["kind"] == "battery"
-            service_actions = ("repair", "maintenance", "propeller_replacement", "motor_replacement")
-            rows.append((
-                item["code"], f"{EQUIPMENT_KINDS.get(item['kind'], item['kind'])} · {item['label']}",
-                count(("charged",), item) if battery else "—",
-                count(("discharged",), item) if battery else "—",
-                count(("used",), item) if battery else count(("training",), item),
-                cycle_counts.get(item["code"], 0) if battery else "—",
-                count(("inspection", "battery_check"), item),
-                count(("fault", "damaged"), item),
-                count(service_actions, item),
-                other_actions(item),
-            ))
-        section("Použitie a servis vybavenia",
-                ["Kód", "Zariadenie", "Nabité", "Vybité", "Použitie / tréning", "Cykly*", "Kontroly", "Poruchy", "Opravy / servis", "Ostatné úkony"],
-                rows, [58, 148, 47, 47, 61, 42, 52, 48, 82, 135])
+        def identity(item):
+            return item["code"], item["label"]
+
+        def battery_row(item):
+            return (*identity(item), count(item, "charged"), count(item, "discharged"), count(item, "used"),
+                    cycle_counts.get(item["code"], 0),
+                    details(item, ("damaged", "Poškodenia"), ("retired", "Vyradenia")),
+                    details(item, ("stored", "Uskladnenia"), ("storage_exit", "Výdaje zo skladu")),
+                    count(item, "note"))
+
+        def drone_row(item):
+            return (*identity(item), count(item, "training"), count(item, "inspection"), count(item, "fault"),
+                    count(item, "repair"), count(item, "maintenance"),
+                    details(item, ("propeller_replacement", "Výmeny vrtúľ"), ("motor_replacement", "Výmeny motorov")),
+                    details(item, ("assigned", "Pridelenia"), ("returned", "Vrátenia")),
+                    details(item, ("retired", "Vyradenia"), ("note", "Poznámky")))
+
+        def controller_row(item):
+            return (*identity(item), count(item, "training"), count(item, "inspection", "battery_check"),
+                    count(item, "fault"), details(item, ("repair", "Opravy"), ("maintenance", "Údržba")),
+                    details(item, ("assigned", "Pridelenia"), ("returned", "Vrátenia")),
+                    details(item, ("retired", "Vyradenia"), ("note", "Poznámky")))
+
+        def charger_row(item):
+            return (*identity(item), count(item, "inspection"), count(item, "fault"),
+                    details(item, ("repair", "Opravy"), ("maintenance", "Údržba")),
+                    details(item, ("assigned", "Pridelenia"), ("returned", "Vrátenia")),
+                    details(item, ("retired", "Vyradenia"), ("note", "Poznámky")))
+
+        tables = {
+            "battery": ("Batérie", ["Kód", "Označenie", "Nabité", "Vybité", "Použité", "Cykly*",
+                                     "Poškodenia / vyradenia", "Skladové úkony", "Poznámky"],
+                        [55, 140, 50, 50, 50, 50, 105, 90, 130], battery_row),
+            "drone": ("Drony", ["Kód", "Označenie", "Tréningy", "Kontroly", "Poruchy", "Opravy",
+                                 "Údržba", "Výmeny", "Pridelenia / vrátenia", "Vyradenia / poznámky"],
+                      [55, 130, 58, 58, 55, 55, 58, 90, 95, 115], drone_row),
+            "controller": ("Ovládače", ["Kód", "Označenie", "Tréningy", "Kontroly", "Poruchy", "Opravy / údržba",
+                                        "Pridelenia / vrátenia", "Vyradenia / poznámky"],
+                           [55, 130, 58, 65, 58, 105, 110, 150], controller_row),
+            "charger": ("Nabíjačky", ["Kód", "Označenie", "Kontroly", "Poruchy", "Opravy / údržba",
+                                       "Pridelenia / vrátenia", "Vyradenia / poznámky"],
+                        [55, 150, 65, 60, 110, 110, 155], charger_row),
+        }
+        inactive = []
+        for kind_key, (name, columns, widths, make_row) in tables.items():
+            kind_devices = [item for item in devices if item["kind"] == kind_key]
+            active_devices = [item for item in kind_devices if totals.get(item["code"])]
+            inactive.extend((kind_key, item) for item in kind_devices if not totals.get(item["code"]))
+            if active_devices:
+                section(name, columns, [make_row(item) for item in active_devices], widths)
+
+        if not any(totals.values()):
+            story.append(Paragraph("V sledovanom týždni neboli zaevidované žiadne úkony použitia ani servisu.", normal))
         story.append(Paragraph(
             "* Evidovaný cyklus znamená udalosť „Vybité“, ktorej predchádza nabitie bez medziľahlého vybitia. "
             "Nejde o výpočet úplných ekvivalentných cyklov podľa kapacity batérie.", normal))
+        if inactive:
+            story.append(Paragraph("Zariadenia bez záznamu v sledovanom týždni", heading))
+            for kind_key, (name, _, _, _) in tables.items():
+                codes = [item["code"] for item_kind, item in inactive if item_kind == kind_key]
+                if codes:
+                    story.append(Paragraph(f"{escape(name)}: {escape(', '.join(codes))}", normal))
     else:
         section("Potvrdenia dokumentov", ["Dokument", "Člen", "Potvrdené do konca obdobia"],
                 [(r["title"], r["name"], date_label(r["created_at"]) if r["created_at"] else "Bez potvrdenia")

@@ -56,6 +56,7 @@ Na dôveryhodnom zariadení s nástrojom `age` sa vytvorí pár kľúčov príka
 
 - Denne od 02:00 sa vytvorí šifrovaný export PostgreSQL. Databázové zálohy staré 30 dní sa pri automatickej údržbe odstránia. Platí to aj pre ručne vytvorené databázové zálohy.
 - V pondelok od 03:00 sa vytvorí výkaz vybavenia za posledný uzavretý týždeň. Prvý deň mesiaca od 03:00 vznikne mesačný výkaz za predchádzajúci mesiac.
+- Týždenný výkaz rozdeľuje záznamy do samostatných tabuliek pre batérie, drony, ovládače a nabíjačky. Zariadenie s aspoň jedným záznamom je v príslušnej tabuľke uvedené raz; zariadenia bez záznamu použitia alebo servisu sú vypísané na konci. Evidovaný cyklus batérie predstavuje zaznamenané vybitie po nabití, nie výpočet podľa kapacity batérie.
 - Automatizácia používa čas `Europe/Bratislava` a kontroluje termíny každých päť minút, kým Hub beží. Po odstávke dobehne najnovšie splatné obdobia. Staršie uzavreté obdobia sa dajú vygenerovať ručne. Ručný export vytvorí nový súbor a PDF výkazy nemajú automatickú rotáciu.
 - Mesačný výkaz používa aktuálne dostupné záznamy. Zobrazuje skutočnú dochádzku a chýbajúci zápis odlišne a pri dokumentoch s aktuálne zapnutou požiadavkou na oboznámenie uvádza potvrdenia do konca obdobia. Historické údaje o zmenách oprávnení a zapnutí požiadavky sa spätne nedopočítavajú.
 
