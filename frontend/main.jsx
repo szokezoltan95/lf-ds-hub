@@ -806,6 +806,23 @@ function Members({user,superadmin,onMessage,onCard,onTrialBanner,userId}) {
   const [inviteRoles,setInviteRoles]=useState(["player"]),[editRoles,setEditRoles]=useState([]),[bannerEnabled,setBannerEnabled]=useState(true);
   const canReview=can("members.requests.read");
   const canCreateInvites=can("members.accounts.invite");
+  const canExportPlayerContacts=can("members.accounts.contacts_export");
+  async function exportPlayerContacts() {
+    setError("");
+    try {
+      const response=await fetch(new URL("api/members/player-contacts.csv",base));
+      if(!response.ok) {
+        const payload=await response.json().catch(()=>({}));
+        throw new Error(typeof payload.detail==="string"?localizeText(payload.detail,activeLanguage):"Export sa nepodaril.");
+      }
+      const url=window.URL.createObjectURL(await response.blob());
+      const link=document.createElement("a");
+      link.href=url;link.download="hraci-kontakty.csv";link.click();
+      window.setTimeout(()=>window.URL.revokeObjectURL(url),1000);
+    } catch(error) {
+      setError(error.message);
+    }
+  }
   const canAssignInviteRoles=can("members.accounts.invite_roles");
   const inviteRoleOptions=superadmin?config:catalog;
   async function load() {if (can("members.accounts.read")) setMembers(await api("members"));}
@@ -832,6 +849,7 @@ function Members({user,superadmin,onMessage,onCard,onTrialBanner,userId}) {
         {section==="members" && <label className="search"><Search size={17}/><input type="search" aria-label="Hľadať člena" placeholder="Hľadať podľa mena…" value={query} onChange={e=>setQuery(e.target.value)}/></label>}
         {!superadmin&&canReview&&<button aria-pressed={section==="requests"} onClick={()=>setSection(section==="requests"?"members":"requests")}><ShieldCheck size={16}/>Žiadosti o roly {requests.length>0&&<span className="counter">{requests.length}</span>}</button>}
         {section==="members"&&canCreateInvites&&<button className="primary page-primary" onClick={()=>{setLink("");setInviteTarget(null);setInviteRoles(["player"]);setForm(true);}}><Plus size={18}/>Pozvať člena</button>}
+        {section==="members"&&canExportPlayerContacts&&<button onClick={exportPlayerContacts}><Download size={18}/>Exportovať e-maily hráčov</button>}
       </div>
       {section==="members" && <div className="page-toolbar-row"><div className="chips">
         {[["active","Aktívni"],["coaches","Tréneri"],["invited","Pozvaní"],["inactive","Neaktívni"],["all","Všetci"]].map(([value,label])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}
