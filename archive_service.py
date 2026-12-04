@@ -159,11 +159,13 @@ def report_data(conn, kind, begin, end):
             """, dates).fetchall()
             return dates, loans, events, assignments, [], [], devices, cycles
         attendance = conn.execute("""
-            SELECT t.id, t.title, t.starts_at, m.name, p.attended
-            FROM trainings t LEFT JOIN participation p ON p.training_id=t.id
-            LEFT JOIN members m ON m.id=p.member_id
+            SELECT t.id, t.title, t.starts_at, t.kind, m.id AS member_id, m.name, p.attended
+            FROM trainings t
+            CROSS JOIN members m
+            LEFT JOIN participation p ON p.training_id=t.id AND p.member_id=m.id
             WHERE t.starts_at >= %s AND t.starts_at < %s AND NOT t.cancelled
-            ORDER BY t.starts_at, t.id, m.name
+              AND m.active AND m.role IN ('member', 'coach')
+            ORDER BY t.starts_at, t.id, m.name, m.id
         """, dates).fetchall()
         confirmations = conn.execute("""
             WITH eligible AS (
@@ -231,10 +233,81 @@ def render_report(conn, kind, begin, end, output):
         story.append(table)
 
     if kind == "monthly":
-        statuses = {True: "Prítomný", False: "Neprítomný", None: "Bez zápisu"}
-        section("Dochádzka", ["Podujatie", "Dátum", "Člen", "Stav"],
-                [(r["title"], date_label(r["starts_at"]), r["name"], statuses[r["attended"]])
-                 for r in attendance], [158, 102, 156, 99])
+        event_kinds = {"training": ("Tréning", colors.HexColor("#e5f3ea")),
+                       "match": ("Zápas", colors.HexColor("#e7eefb")),
+                       "meeting": ("Ostatné", colors.HexColor("#fff1d8"))}
+        events_by_id = {}
+        members_by_id = {}
+        attendance_by_pair = {}
+        for row in attendance:
+            events_by_id[row["id"]] = row
+            members_by_id[row["member_id"]] = row["name"]
+            attendance_by_pair[(row["member_id"], row["id"])] = row["attended"]
+
+        monthly_events = sorted(events_by_id.values(), key=lambda row: (row["starts_at"], row["id"]))
+        event_numbers = {row["id"]: index for index, row in enumerate(monthly_events, 1)}
+        event_kind_names = {row["id"]: event_kinds.get(row["kind"], ("Ostatné", colors.HexColor("#fff1d8")))[0]
+                            for row in monthly_events}
+        section("Kľúč udalostí", ["Č.", "Dátum", "Typ", "Udalosť"],
+                [(event_numbers[row["id"]], date_label(row["starts_at"]), event_kind_names[row["id"]], row["title"])
+                 for row in monthly_events], [28, 90, 72, 485])
+
+        summary_rows = []
+        attendance_cell_colors = []
+        for member_id, member_name in sorted(members_by_id.items(), key=lambda item: item[1].casefold()):
+            counts = {kind: [0, 0] for kind in ("training", "match", "meeting")}
+            recorded_present = recorded_total = 0
+            markers = []
+            for event in monthly_events:
+                state = attendance_by_pair.get((member_id, event["id"]))
+                kind = event["kind"] if event["kind"] in counts else "meeting"
+                if state is True:
+                    counts[kind][0] += 1
+                    counts[kind][1] += 1
+                    recorded_present += 1
+                    recorded_total += 1
+                    markers.append("✓")
+                elif state is False:
+                    counts[kind][1] += 1
+                    recorded_total += 1
+                    markers.append("×")
+                else:
+                    markers.append("·")
+            category_values = [f"{counts[kind][0]}/{counts[kind][1]}"
+                               for kind in ("training", "match", "meeting")]
+            percent = f"{round(100 * recorded_present / recorded_total)}%" if recorded_total else "—"
+            summary_rows.append((member_name, *category_values, percent, *markers))
+
+        if not monthly_events:
+            story.append(Paragraph("V sledovanom mesiaci neboli naplánované žiadne udalosti.", normal))
+        elif summary_rows:
+            story.append(Paragraph("Dochádzka členov", heading))
+            event_width = min(30, max(12, (769 - 250) / len(monthly_events)))
+            widths = [112, 42, 42, 42, 42] + [event_width] * len(monthly_events)
+            headers = ["Člen", "Tréningy", "Zápasy", "Ostatné", "Účasť", *[str(event_numbers[e["id"]]) for e in monthly_events]]
+            cells = [[Paragraph(escape(str(value)), normal) for value in row]
+                     for row in [headers, *summary_rows]]
+            table = LongTable(cells, colWidths=widths, repeatRows=1, hAlign="LEFT")
+            style = [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e2edf3")),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("ALIGN", (1, 0), (-1, -1), "CENTER"),
+                ("LINEBELOW", (0, 0), (-1, 0), 0.45, colors.HexColor("#738695")),
+                ("ROWBACKGROUNDS", (0, 1), (4, -1), [colors.white, colors.HexColor("#f4f7f9")]),
+                ("FONTSIZE", (5, 0), (-1, -1), 7),
+                ("LEFTPADDING", (5, 0), (-1, -1), 1.5),
+                ("RIGHTPADDING", (5, 0), (-1, -1), 1.5),
+            ]
+            for column, event in enumerate(monthly_events, 5):
+                _, color = event_kinds.get(event["kind"], event_kinds["meeting"])
+                style.append(("BACKGROUND", (column, 0), (column, -1), color))
+            table.setStyle(TableStyle(style))
+            story.append(table)
+            story.append(Spacer(1, 5))
+            story.append(Paragraph(
+                "Súhrnné bunky uvádzajú prítomní/zaznamenaní. Percento počíta iba zaznamenanú účasť; "
+                "chýbajúci zápis sa nezapočítava. V matici: ✓ prítomný, × neprítomný, · bez zápisu. "
+                "Čísla udalostí odkazujú na kľúč vyššie; farba označuje typ udalosti.", normal))
 
     loan_rows = []
     for row in loans:
@@ -337,7 +410,7 @@ def render_report(conn, kind, begin, end, output):
         canvas.drawString(40, 23, "Interná klubová evidencia")
         canvas.drawRightString(doc.pagesize[0] - 40, 23, f"Strana {doc.page}")
 
-    page_size = landscape(A4) if kind == "weekly" else A4
+    page_size = landscape(A4)
     SimpleDocTemplate(output, pagesize=page_size, leftMargin=36, rightMargin=36, topMargin=32,
                       bottomMargin=40, title=title).build(story, onFirstPage=footer, onLaterPages=footer)
 
