@@ -94,6 +94,7 @@ announcements.files.upload ws Nahrať prílohu
 announcements.files.read r Stiahnuť prílohu
 members.accounts.read r Zobraziť členov
 members.accounts.contacts r Zobraziť kontaktné údaje
+members.accounts.contacts_export n Exportovať e-mailové kontakty hráčov
 members.accounts.invite wi Pozvať člena
 members.accounts.invite_roles wa Nastaviť povolené roly v pozvánke
 members.accounts.active ws Aktivovať alebo deaktivovať člena
@@ -299,6 +300,7 @@ role_requests members.requests.read
 decide_role_request members.requests.decide
 own_attendance attendance.records.own
 members members.accounts.read
+export_player_contacts members.accounts.contacts_export
 update_member_roles @admin
 invite members.accounts.invite
 create_coach @admin
