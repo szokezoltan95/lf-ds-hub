@@ -14,7 +14,8 @@ import secrets
 from xml.etree import ElementTree as ET
 from contextlib import asynccontextmanager
 from datetime import date as CalendarDate, datetime, timedelta, timezone
-from io import BytesIO
+import csv
+from io import BytesIO, StringIO
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlsplit
@@ -713,6 +714,32 @@ def members(conn: DB, _user: User):
          access.allows(_user, "attendance.records.member"), access.allows(_user, "attendance.records.member"),
          access.allows(_user, "equipment.loans.read"), access.allows(_user, "equipment.loans.own"), _user["id"]),
     ).fetchall()
+
+
+@api.get("/members/player-contacts.csv")
+def export_player_contacts(conn: DB, _user: User):
+    rows = conn.execute(
+        """SELECT name, email FROM members
+        WHERE role IN ('member','coach') AND active AND 'player'=ANY(club_roles)
+          AND email IS NOT NULL
+        ORDER BY name, id"""
+    ).fetchall()
+    output = StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\r\n")
+    writer.writerow(["Meno", "E-mail"])
+    for row in rows:
+        values = []
+        for value in (row["name"], row["email"]):
+            value = str(value or "")
+            if value.lstrip(" \t\r\n")[:1] in {"=", "+", "-", "@"}:
+                value = "'" + value
+            values.append(value)
+        writer.writerow(values)
+    return Response(
+        output.getvalue().encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="hraci-kontakty.csv"'},
+    )
 
 
 class MemberRoles(BaseModel):
