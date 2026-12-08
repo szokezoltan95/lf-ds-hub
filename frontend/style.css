@@ -1,9 +1,11 @@
 :root {
+  color-scheme: light;
   font-family: "DM Sans", "Segoe UI", system-ui, sans-serif;
-  color: #17364b;
-  background: #f3f7fa;
+  color: var(--ink);
+  background: var(--page-bg);
   line-height: 1.5;
   font-synthesis: none;
+  --page-bg: #f3f7fa;
   --ink: #17364b;
   --muted: #586f80;
   --line: #dde7ee;
@@ -955,3 +957,175 @@ details p {font-size: 13px; margin-top: 12px;}
 .proposal-options > li {flex-wrap:wrap;justify-content:space-between}
 .preview-return {white-space:nowrap; max-width:40vw}
 .preview-return svg {flex-shrink:0}
+
+
+/* Dark appearance. */
+html[data-color-scheme="dark"] {
+  color-scheme: dark;
+  --page-bg: #0e1921;
+  --ink: #e3edf3;
+  --muted: #a4b6c2;
+  --line: #354a58;
+  --surface: #182832;
+  --accent: #41b6e6;
+  --complement: #edb18f;
+}
+
+html[data-color-scheme="dark"] button.selected, html[data-color-scheme="dark"] button[aria-pressed=true], html[data-color-scheme="dark"] .tabs button[aria-selected=true] { background: color-mix(in srgb, #e6f5fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .error-banner { background: color-mix(in srgb, #fff0ed 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .development-banner { background: color-mix(in srgb, #fff7e7 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .success { background: color-mix(in srgb, #e6f5fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .notice { background: color-mix(in srgb, #fff3e9 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .badge { background: color-mix(in srgb, #edf3f7 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .badge.positive { background: color-mix(in srgb, #eaf3e4 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .badge.warning { background: color-mix(in srgb, #fceddf 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .avatar { background: color-mix(in srgb, #e4f1f8 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] input, html[data-color-scheme="dark"] select, html[data-color-scheme="dark"] textarea { background: color-mix(in srgb, #fff 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .search { background: color-mix(in srgb, white 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .segmented { background: color-mix(in srgb, #e8f0f6 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .segmented > button.selected { background: color-mix(in srgb, white 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .drawer { background: color-mix(in srgb, #fff 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] nav button.active { background: color-mix(in srgb, #e3f3fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .modal-head { background: color-mix(in srgb, white 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .home-shortcut-icon { background: color-mix(in srgb, #dceefa 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .home-change-link { background: color-mix(in srgb, #fff8e8 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .home-change-link .home-shortcut-icon { background: color-mix(in srgb, #f9e6b5 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .quick-icon { background: color-mix(in srgb, #e7f4fb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .notice-card { background: color-mix(in srgb, #fff4ed 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .dashboard-mini-list > button:hover { background: color-mix(in srgb, #f7fafc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .dashboard-quick-links button { background: color-mix(in srgb, #fff 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .dashboard-order-number { background: color-mix(in srgb, #e8f4fa 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .date-tile { background: color-mix(in srgb, #edf3f8 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .prominent .date-tile { background: color-mix(in srgb, #ddf2fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .rsvp-change { background: color-mix(in srgb, #edf6fb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .training-history > li { background: color-mix(in srgb, #f5f9fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .yes.selected { background: color-mix(in srgb, #e1f0d7 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .no.selected { background: color-mix(in srgb, #f8e4df 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .maybe.selected { background: color-mix(in srgb, #faf0d9 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .rsvp-person.rsvp-yes { background: color-mix(in srgb, #e6f4eb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .rsvp-person.rsvp-no { background: color-mix(in srgb, #fcebed 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .rsvp-person.rsvp-maybe { background: color-mix(in srgb, #fff4d9 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .invite { background: color-mix(in srgb, #e9f6fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .equipment-status-badge.state-assigned, html[data-color-scheme="dark"] .equipment-status-badge.state-inspection, html[data-color-scheme="dark"] .equipment-status-badge.state-battery_check { background: color-mix(in srgb, #e5f2f8 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .equipment-status-badge.state-returned { background: color-mix(in srgb, #e5f4eb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .equipment-status-badge.state-training, html[data-color-scheme="dark"] .equipment-status-badge.state-propeller_replacement, html[data-color-scheme="dark"] .equipment-status-badge.state-motor_replacement { background: color-mix(in srgb, #efedfa 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .equipment-status-badge.state-fault, html[data-color-scheme="dark"] .equipment-status-badge.state-retired { background: color-mix(in srgb, #fce9eb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .equipment-status-badge.state-repair, html[data-color-scheme="dark"] .equipment-status-badge.state-maintenance { background: color-mix(in srgb, #fff2d9 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .battery-state-badge.state-charged { background: color-mix(in srgb, #e5f4eb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .battery-state-badge.state-in_drone { background: color-mix(in srgb, #e5f2f8 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .battery-state-badge.state-discharged { background: color-mix(in srgb, #fff2d9 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .battery-state-badge.state-stored { background: color-mix(in srgb, #e5f2f8 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .battery-state-badge.state-storage_exit, html[data-color-scheme="dark"] .battery-state-badge.state-unknown { background: color-mix(in srgb, #edf0f3 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .battery-state-badge.state-damaged, html[data-color-scheme="dark"] .battery-state-badge.state-retired { background: color-mix(in srgb, #fce9eb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .battery-action-more-list { background: color-mix(in srgb, #f3f8fb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .member-assignment-current { background: color-mix(in srgb, #e5f2f8 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .conversation-row.active { background: color-mix(in srgb, #e5f4fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .message-stream { background: color-mix(in srgb, #f3f7fa 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .message { background: color-mix(in srgb, white 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .message.outgoing { background: color-mix(in srgb, #dff2fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .composer { background: color-mix(in srgb, white 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .calendar-grid button.has-activities { background: color-mix(in srgb, #e4f1fa 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .calendar-grid button.has-activities.selected { background: color-mix(in srgb, #cce9f8 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .badge.event-type.training { background: color-mix(in srgb, #e4f3fb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .badge.event-type.match { background: color-mix(in srgb, #fff0e5 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .badge.event-type.meeting { background: color-mix(in srgb, #f0eafa 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .group-avatar { background: color-mix(in srgb, #dceff9 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .calendar-grid button.has-activities.activity-match { background: color-mix(in srgb, #fff0e5 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .calendar-grid button.has-activities.activity-meeting { background: color-mix(in srgb, #f0eafa 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .calendar-grid button.activity-match.selected { background: color-mix(in srgb, #ffe1ce 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .calendar-grid button.activity-meeting.selected { background: color-mix(in srgb, #e5d9f6 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .attendance-table thead th { background: color-mix(in srgb, #edf7fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .attendance-table thead .attendance-name { background: color-mix(in srgb, #edf7fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .attendance-table tbody tr:hover td, html[data-color-scheme="dark"] .attendance-table tbody tr:hover th { background: color-mix(in srgb, #f6fbfe 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .attendance-status.present { background: color-mix(in srgb, #e6f4eb 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .attendance-status.absent { background: color-mix(in srgb, #fcebed 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .attendance-status.unknown { background: color-mix(in srgb, #fff4d9 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .attendance-status.planned, html[data-color-scheme="dark"] .attendance-status.cancelled { background: color-mix(in srgb, #edf1f4 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .scan-event-picker { background: color-mix(in srgb, #eef7fc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .member-qr img { background: color-mix(in srgb, white 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .planned-role { background: color-mix(in srgb, #fff0d8 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .scanner-mode { background: color-mix(in srgb, #edf3f7 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .scanner-mode button[aria-selected="true"] { background: color-mix(in srgb, white 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .private-note { background: color-mix(in srgb, #fff5dc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] .starter-slot.occupied { background: color-mix(in srgb, #f7fafc 20%, var(--surface)); color: var(--ink); border-color: var(--line); }
+html[data-color-scheme="dark"] body,
+html[data-color-scheme="dark"] .app,
+html[data-color-scheme="dark"] .signed-out {background:var(--page-bg);color:var(--ink);}
+html[data-color-scheme="dark"] .topbar {background:#0a2637;color:#f1f6f8;}
+html[data-color-scheme="dark"] .page-toolbar,
+html[data-color-scheme="dark"] .site-footer,
+html[data-color-scheme="dark"] .sidebar {background:var(--surface);}
+html[data-color-scheme="dark"] .text-button,
+html[data-color-scheme="dark"] a,
+html[data-color-scheme="dark"] .dashboard-widget-title,
+html[data-color-scheme="dark"] .dashboard-widget-action {color:#79c9e8;}
+html[data-color-scheme="dark"] input,
+html[data-color-scheme="dark"] select,
+html[data-color-scheme="dark"] textarea {color:var(--ink);background:#12232d;border-color:var(--line);}
+html[data-color-scheme="dark"] input::placeholder,
+html[data-color-scheme="dark"] textarea::placeholder {color:#9aadb9;opacity:1;}
+html[data-color-scheme="dark"] .search,
+html[data-color-scheme="dark"] .segmented {background:#213541;border-color:var(--line);}
+html[data-color-scheme="dark"] .segmented > button.selected,
+html[data-color-scheme="dark"] .page-toolbar .segmented button[aria-pressed=true] {background:#294453;color:var(--ink);border-color:#476475;}
+html[data-color-scheme="dark"] nav button {color:var(--muted);}
+html[data-color-scheme="dark"] nav button.active {background:#203d4c;color:#a5ddf2;}
+html[data-color-scheme="dark"] .home-welcome {color:var(--ink);}
+html[data-color-scheme="dark"] .home-shortcut-icon,
+html[data-color-scheme="dark"] .quick-icon {background:#25404e;color:#a8dff2;}
+html[data-color-scheme="dark"] .home-change-link {border-color:#695633;color:#f0d496;}
+html[data-color-scheme="dark"] .home-change-link .home-shortcut-icon {background:#594b31;color:#f2d89e;}
+html[data-color-scheme="dark"] .error-banner {background:#482b30;color:#ffb9bd;}
+html[data-color-scheme="dark"] .development-banner {background:#453b2a;color:#f1d49a;}
+html[data-color-scheme="dark"] .success {background:#1d3d35;color:#aee4cb;}
+html[data-color-scheme="dark"] .notice {background:#49352d;color:#f2c2a8;}
+html[data-color-scheme="dark"] .badge {background:#293b46;color:#c3d2db;}
+html[data-color-scheme="dark"] .badge.positive,
+html[data-color-scheme="dark"] .attendance-status.present {background:#1d3e31;color:#b6e4c8;}
+html[data-color-scheme="dark"] .badge.warning,
+html[data-color-scheme="dark"] .attendance-status.unknown {background:#4a3b25;color:#f2d69a;}
+html[data-color-scheme="dark"] .badge.event-type.training {background:#1d3c4b;color:#a8def1;}
+html[data-color-scheme="dark"] .badge.event-type.match {background:#4a3429;color:#f2c09f;}
+html[data-color-scheme="dark"] .badge.event-type.meeting {background:#3b304a;color:#d9c2f0;}
+html[data-color-scheme="dark"] .attendance-status.absent {background:#482a30;color:#f4b5bc;}
+html[data-color-scheme="dark"] .attendance-status.planned,
+html[data-color-scheme="dark"] .attendance-status.cancelled {background:#293943;color:#b8c5cc;}
+html[data-color-scheme="dark"] .yes.selected {background:#294331;color:#c5e1b5;}
+html[data-color-scheme="dark"] .no.selected {background:#4b3033;color:#f0b5b8;}
+html[data-color-scheme="dark"] .maybe.selected {background:#4b4028;color:#eddfa9;}
+html[data-color-scheme="dark"] .equipment-status-badge,
+html[data-color-scheme="dark"] .battery-state-badge {border:1px solid #465966;}
+html[data-color-scheme="dark"] .equipment-status-badge.state-assigned,
+html[data-color-scheme="dark"] .equipment-status-badge.state-inspection,
+html[data-color-scheme="dark"] .equipment-status-badge.state-battery_check,
+html[data-color-scheme="dark"] .battery-state-badge.state-in_drone,
+html[data-color-scheme="dark"] .battery-state-badge.state-stored {background:#203d49;color:#abd9eb;}
+html[data-color-scheme="dark"] .equipment-status-badge.state-returned,
+html[data-color-scheme="dark"] .battery-state-badge.state-charged {background:#203c30;color:#b7e5c7;}
+html[data-color-scheme="dark"] .equipment-status-badge.state-training,
+html[data-color-scheme="dark"] .equipment-status-badge.state-propeller_replacement,
+html[data-color-scheme="dark"] .equipment-status-badge.state-motor_replacement {background:#39334a;color:#d4c9f0;}
+html[data-color-scheme="dark"] .equipment-status-badge.state-fault,
+html[data-color-scheme="dark"] .equipment-status-badge.state-retired,
+html[data-color-scheme="dark"] .battery-state-badge.state-damaged,
+html[data-color-scheme="dark"] .battery-state-badge.state-retired {background:#482b31;color:#f0b6bc;}
+html[data-color-scheme="dark"] .equipment-status-badge.state-repair,
+html[data-color-scheme="dark"] .equipment-status-badge.state-maintenance,
+html[data-color-scheme="dark"] .battery-state-badge.state-discharged {background:#493b25;color:#f0d08c;}
+html[data-color-scheme="dark"] .conversation-row.active,
+html[data-color-scheme="dark"] .calendar-grid button.has-activities {background:#203b4b;color:#c4e7f4;}
+html[data-color-scheme="dark"] .calendar-grid button.has-activities.activity-match {background:#483329;color:#f1c0a3;}
+html[data-color-scheme="dark"] .calendar-grid button.has-activities.activity-meeting {background:#3b304b;color:#ddc8f2;}
+html[data-color-scheme="dark"] .message-stream {background:#101d26;}
+html[data-color-scheme="dark"] .message {background:#253640;color:var(--ink);}
+html[data-color-scheme="dark"] .message.outgoing {background:#1d3d4c;color:#c5e3ef;}
+html[data-color-scheme="dark"] .composer {background:var(--surface);}
+html[data-color-scheme="dark"] .attendance-table thead th,
+html[data-color-scheme="dark"] .attendance-table thead .attendance-name {background:#203744;color:var(--ink);}
+html[data-color-scheme="dark"] .attendance-table tbody tr:hover td,
+html[data-color-scheme="dark"] .attendance-table tbody tr:hover th {background:#223640;color:var(--ink);}
+html[data-color-scheme="dark"] .scan-event-picker,
+html[data-color-scheme="dark"] .scanner-mode {background:#203440;color:var(--ink);}
+html[data-color-scheme="dark"] .scanner-mode button[aria-selected="true"] {background:#315162;color:var(--ink);}
+html[data-color-scheme="dark"] .private-note {background:#463c2a;color:#f0d7a4;}
+html[data-color-scheme="dark"] .starter-slot.occupied {background:#243640;}
