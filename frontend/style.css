@@ -1227,3 +1227,9 @@ html[data-color-scheme="dark"] .home-priority-alert:not(:disabled):hover,
 html[data-color-scheme="dark"] .reaction-picker [frimousse-emoji]:hover,
 html[data-color-scheme="dark"] .reaction-picker [frimousse-emoji]:focus-visible {background:#151515!important;}
 html[data-color-scheme="dark"] .scanner-mode button[aria-selected="true"] {background:#151515!important;color:#fff!important;}
+
+
+/* Keep the branded header and use a neutral menu overlay in dark mode. */
+html[data-color-scheme="dark"] .topbar {background:#10354b;color:#f6f9f1;}
+html[data-color-scheme="dark"] .drawer::backdrop,
+html[data-color-scheme="dark"] .modal::backdrop {background:rgba(0,0,0,.68);backdrop-filter:blur(2px);}
