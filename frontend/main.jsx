@@ -2497,7 +2497,7 @@ function RoleApplications({user}) {
   </section>;
 }
 
-function Profile({user, reloadUser, installation, install, saveInstallPreferences, openCard, languagePreference, onLanguageChange}) {
+function Profile({user, reloadUser, installation, install, saveInstallPreferences, openCard, languagePreference, onLanguageChange, colorSchemePreference, onColorSchemeChange}) {
   const [attendance, setAttendance] = useState([]);
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState("");
@@ -2530,6 +2530,14 @@ function Profile({user, reloadUser, installation, install, saveInstallPreference
         <option value="uk">Українська</option>
       </select></label>
       <p className="small muted">Zmena sa uloží iba v tomto zariadení.</p>
+    </section>
+    <section className="card appearance-settings"><h2>Vzhľad aplikácie</h2>
+      <label>Vzhľad aplikácie<select value={colorSchemePreference} onChange={event=>onColorSchemeChange(event.target.value)}>
+        <option value="system">Podľa systému</option>
+        <option value="light">Svetlý</option>
+        <option value="dark">Tmavý</option>
+      </select></label>
+      <p className="small muted">Predvolene sa vzhľad prispôsobuje nastaveniu zariadenia. Voľba sa uloží iba v tomto zariadení.</p>
     </section>
     {(user.roles||[]).includes("player") && <section className="card"><h2>Moja dochádzka</h2>
       {attendance.length ? <><p className="big-number">{attended}<span> / {attendance.length}</span></p><p className="muted">navštívených udalostí so zaznamenanou dochádzkou</p>
@@ -2821,6 +2829,14 @@ function Drawer({close, children}) {
 function App() {
   const [language, setLanguage] = useState(initialLanguage);
   const [languagePreference, setLanguagePreference] = useState(() => localStorage.getItem("lf-ds-hub-language") || "system");
+  const [colorSchemePreference, setColorSchemePreference] = useState(() => {
+    const saved = localStorage.getItem("lf-ds-hub-color-scheme") || "system";
+    const preference = ["system", "light", "dark"].includes(saved) ? saved : "system";
+    document.documentElement.dataset.colorScheme = preference === "system"
+      ? (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+      : preference;
+    return preference;
+  });
   activeLanguage = language;
   const installation = usePwaInstall();
   const platform = installationPlatform();
@@ -2858,6 +2874,22 @@ function App() {
   const currentPage = allowedPages.includes(page) ? page : "home";
   const title = currentPage === "profile" ? "Profil a nastavenia" : currentPage === "scanner" ? "Skenovať" : navigation.find(([key]) => key === currentPage)?.[1];
   useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      document.documentElement.dataset.colorScheme = colorSchemePreference === "system"
+        ? (media.matches ? "dark" : "light")
+        : colorSchemePreference;
+    };
+    apply();
+    if (colorSchemePreference !== "system") return;
+    if (media.addEventListener) {
+      media.addEventListener("change", apply);
+      return () => media.removeEventListener("change", apply);
+    }
+    media.addListener(apply);
+    return () => media.removeListener(apply);
+  }, [colorSchemePreference]);
+  useEffect(() => {
     document.documentElement.lang = language;
     translatePage(document.body, language);
     const observer = new MutationObserver(records => {
@@ -2876,6 +2908,11 @@ function App() {
     localStorage.setItem("lf-ds-hub-language", preference);
     setLanguagePreference(preference);
     setLanguage(preference === "system" ? detectLanguage() : preference);
+  }
+  function changeColorSchemePreference(preference) {
+    if (!["system", "light", "dark"].includes(preference)) return;
+    localStorage.setItem("lf-ds-hub-color-scheme", preference);
+    setColorSchemePreference(preference);
   }
   async function install() {
     setInstallError("");
@@ -3051,7 +3088,7 @@ function App() {
           {currentPage === "equipment" && <Batteries key={user.id + ":" + activeBattery + ":" + user.permissions.join(",")} initialCode={activeBattery} />}
           {currentPage === "documents" && <Documents refresh={refresh} />}
           {currentPage === "backups" && <Archives />}
-          {currentPage === "profile" && hasRight(user,"profile.open") && <Profile user={user} reloadUser={loadUser} installation={installation} install={install} saveInstallPreferences={saveInstallPreferences} openCard={()=>setCardMember({self:true})} languagePreference={languagePreference} onLanguageChange={changeLanguagePreference} />}
+          {currentPage === "profile" && hasRight(user,"profile.open") && <Profile user={user} reloadUser={loadUser} installation={installation} install={install} saveInstallPreferences={saveInstallPreferences} openCard={()=>setCardMember({self:true})} languagePreference={languagePreference} onLanguageChange={changeLanguagePreference} colorSchemePreference={colorSchemePreference} onColorSchemeChange={changeColorSchemePreference} />}
         </>}
       </>}
     </main>
