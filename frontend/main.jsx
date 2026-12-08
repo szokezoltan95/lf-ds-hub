@@ -2504,6 +2504,16 @@ function Profile({user, reloadUser, installation, install, saveInstallPreference
   const [saved, setSaved] = useState("");
   useEffect(() => {if (hasRight(user,"attendance.records.own")) api("me/attendance").then(setAttendance).catch(error => setError(error.message));}, []);
   const attended = attendance.filter(row => row.attended).length;
+  const appearanceText = activeLanguage === "en" ? {
+    title: "App appearance", system: "Use system setting", light: "Light", dark: "Dark",
+    description: "The appearance follows your device setting by default. Your choice is saved only on this device."
+  } : activeLanguage === "uk" ? {
+    title: "Вигляд застосунку", system: "За системними налаштуваннями", light: "Світла", dark: "Темна",
+    description: "Типово вигляд відповідає налаштуванням пристрою. Вибір зберігається лише на цьому пристрої."
+  } : {
+    title: "Vzhľad aplikácie", system: "Podľa systému", light: "Svetlý", dark: "Tmavý",
+    description: "Predvolene sa vzhľad prispôsobuje nastaveniu zariadenia. Voľba sa uloží iba v tomto zariadení."
+  };
   return <>
     <PageToolbar><div className="page-toolbar-row">
       {hasRight(user,"profile.card.own") && <button onClick={openCard}><QrCode size={18} />Môj členský QR kód</button>}
@@ -2531,13 +2541,13 @@ function Profile({user, reloadUser, installation, install, saveInstallPreference
       </select></label>
       <p className="small muted">Zmena sa uloží iba v tomto zariadení.</p>
     </section>
-    <section className="card appearance-settings"><h2>Vzhľad aplikácie</h2>
-      <label>Vzhľad aplikácie<select value={colorSchemePreference} onChange={event=>onColorSchemeChange(event.target.value)}>
-        <option value="system">Podľa systému</option>
-        <option value="light">Svetlý</option>
-        <option value="dark">Tmavý</option>
+    <section className="card appearance-settings"><h2>{appearanceText.title}</h2>
+      <label>{appearanceText.title}<select value={colorSchemePreference} onChange={event=>onColorSchemeChange(event.target.value)}>
+        <option value="system">{appearanceText.system}</option>
+        <option value="light">{appearanceText.light}</option>
+        <option value="dark">{appearanceText.dark}</option>
       </select></label>
-      <p className="small muted">Predvolene sa vzhľad prispôsobuje nastaveniu zariadenia. Voľba sa uloží iba v tomto zariadení.</p>
+      <p className="small muted">{appearanceText.description}</p>
     </section>
     {(user.roles||[]).includes("player") && <section className="card"><h2>Moja dochádzka</h2>
       {attendance.length ? <><p className="big-number">{attended}<span> / {attendance.length}</span></p><p className="muted">navštívených udalostí so zaznamenanou dochádzkou</p>
