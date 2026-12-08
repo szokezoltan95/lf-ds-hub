@@ -1129,3 +1129,85 @@ html[data-color-scheme="dark"] .scanner-mode {background:#203440;color:var(--ink
 html[data-color-scheme="dark"] .scanner-mode button[aria-selected="true"] {background:#315162;color:var(--ink);}
 html[data-color-scheme="dark"] .private-note {background:#463c2a;color:#f0d7a4;}
 html[data-color-scheme="dark"] .starter-slot.occupied {background:#243640;}
+
+
+/* AMOLED tuning: black page and surfaces, with flat navigation/text actions. */
+html[data-color-scheme="dark"] {
+  --page-bg: #000;
+  --surface: #090909;
+  --ink: #f5f5f5;
+  --muted: #c2c2c2;
+  --line: #222;
+  --accent: #41b6e6;
+}
+html[data-color-scheme="dark"] html,
+html[data-color-scheme="dark"] body,
+html[data-color-scheme="dark"] .app,
+html[data-color-scheme="dark"] .signed-out,
+html[data-color-scheme="dark"] .workspace,
+html[data-color-scheme="dark"] .content,
+html[data-color-scheme="dark"] .message-stream {background:#000;color:var(--ink);}
+html[data-color-scheme="dark"] .topbar,
+html[data-color-scheme="dark"] .page-toolbar,
+html[data-color-scheme="dark"] .site-footer,
+html[data-color-scheme="dark"] .drawer,
+html[data-color-scheme="dark"] .sidebar,
+html[data-color-scheme="dark"] .modal,
+html[data-color-scheme="dark"] .modal-head,
+html[data-color-scheme="dark"] .composer {background:#000;color:var(--ink);}
+html[data-color-scheme="dark"] .card,
+html[data-color-scheme="dark"] .dashboard-widget {background:#090909;}
+html[data-color-scheme="dark"] input,
+html[data-color-scheme="dark"] select,
+html[data-color-scheme="dark"] textarea {background:#050505;color:#f5f5f5;border-color:#303030;}
+html[data-color-scheme="dark"] .drawer nav button,
+html[data-color-scheme="dark"] .sidebar nav button,
+html[data-color-scheme="dark"] nav button {
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  color:#d5d5d5;
+}
+html[data-color-scheme="dark"] .drawer nav button.active,
+html[data-color-scheme="dark"] .sidebar nav button.active,
+html[data-color-scheme="dark"] nav button.active {
+  background:#151515!important;
+  color:#fff!important;
+}
+html[data-color-scheme="dark"] .drawer nav button:hover,
+html[data-color-scheme="dark"] .sidebar nav button:hover,
+html[data-color-scheme="dark"] nav button:hover {background:#101010!important;color:#fff;}
+html[data-color-scheme="dark"] .drawer-head {background:#000;border-bottom-color:#222;}
+html[data-color-scheme="dark"] .menu-footer {border-top-color:#222;}
+html[data-color-scheme="dark"] .text-button,
+html[data-color-scheme="dark"] .home-edit-icon,
+html[data-color-scheme="dark"] .home-priority-alert,
+html[data-color-scheme="dark"] .dashboard-inline-action,
+html[data-color-scheme="dark"] .dashboard-widget-action,
+html[data-color-scheme="dark"] .dashboard-mini-list > button,
+html[data-color-scheme="dark"] .dashboard-notice,
+html[data-color-scheme="dark"] .event-link,
+html[data-color-scheme="dark"] .battery-more-link,
+html[data-color-scheme="dark"] .person-link,
+html[data-color-scheme="dark"] .profile-avatar-edit,
+html[data-color-scheme="dark"] .reaction-trigger,
+html[data-color-scheme="dark"] .quick-link,
+html[data-color-scheme="dark"] .logout-button {
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+html[data-color-scheme="dark"] .dashboard-number,
+html[data-color-scheme="dark"] .big-number {color:#67d8ff!important;}
+html[data-color-scheme="dark"] .dashboard-number span,
+html[data-color-scheme="dark"] .big-number span {color:#d0d0d0!important;}
+html[data-color-scheme="dark"] button.primary,
+html[data-color-scheme="dark"] .button.primary {
+  color:#00151d;
+  border-color:transparent;
+}
+html[data-color-scheme="dark"] button.primary:hover,
+html[data-color-scheme="dark"] .button.primary:hover {background:#62c9f2;color:#00151d;}
+html[data-color-scheme="dark"] .message {background:#111;color:#f5f5f5;}
+html[data-color-scheme="dark"] .message.outgoing {background:#10232b;color:#f5f5f5;}
+html[data-color-scheme="dark"] .conversation-row.active {background:#111;color:#f5f5f5;}
