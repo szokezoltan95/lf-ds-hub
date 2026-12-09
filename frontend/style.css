@@ -1233,3 +1233,12 @@ html[data-color-scheme="dark"] .scanner-mode button[aria-selected="true"] {backg
 html[data-color-scheme="dark"] .topbar {background:#10354b;color:#f6f9f1;}
 html[data-color-scheme="dark"] .drawer::backdrop,
 html[data-color-scheme="dark"] .modal::backdrop {background:rgba(0,0,0,.68);backdrop-filter:blur(2px);}
+
+/* Calendar actions sit together beneath the month grid. */
+.calendar-column {min-width:0}
+.calendar-actions {display:flex; flex-wrap:wrap; gap:.65rem; margin-top:12px}
+.calendar-actions > button {display:inline-flex; align-items:center; justify-content:center; gap:7px; flex:1 1 12rem}
+.calendar-day-cell {position:relative; min-width:0}
+.calendar-grid .calendar-day-cell > button.calendar-day-select {display:flex; width:100%; min-height:54px; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:6px 2px 8px; border-radius:10px}
+.calendar-grid .calendar-day-cell > button.calendar-day-add {position:absolute; z-index:2; top:2px; right:2px; display:flex; width:22px; min-height:22px; height:22px; align-items:center; justify-content:center; padding:2px; border:0; border-radius:6px; color:var(--ink); background:var(--surface)}
+.calendar-grid .calendar-day-cell > button.calendar-day-add:hover {color:var(--accent)}
