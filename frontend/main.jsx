@@ -964,12 +964,17 @@ function Calendar({trainings, places, refresh, openTraining}) {
               const key = month + "-" + String(index + 1).padStart(2, "0");
               const activities = events ? eventDays(key) : [];
               const visible = activities.slice(0, 3);
+              const types = [...new Set(activities.map(training => training.kind || "training"))];
               const summary = activities.map(training => training.title).join(", ");
               return <div key={key} className={"calendar-day-cell " + (key === selectedDay ? "is-selected" : "")}>
                 <button type="button" aria-label={"Vybrať " + formatShortDate(key) + (summary ? " · " + summary : "")} aria-pressed={selectedDay === key}
                   className={"calendar-day-select " + (key === today() ? "today" : "")}
                   onClick={() => selectDay(key)}>
                   <span className="calendar-day-number">{index + 1}</span>
+                  {activities.length > 0 && <span className="calendar-day-indicators" aria-hidden="true">
+                    {types.map(type => <span className={"event-marker " + type} key={type}/>)}
+                    <small>{activities.length}</small>
+                  </span>}
                 </button>
                 {mayCreateEvent && selectedDay === key && <button type="button" className="calendar-day-add icon-button"
                   aria-label={"Pridať udalosť na " + formatShortDate(key)} title={"Pridať udalosť na " + formatShortDate(key)}
@@ -982,6 +987,19 @@ function Calendar({trainings, places, refresh, openTraining}) {
           <div className="calendar-legend">{Object.entries(kinds).map(([type, label]) => <span key={type}><span className={"event-marker " + type}/>{label}</span>)}</div>
         </section>}
         {view !== "month" && <section className={"card calendar calendar-timeline calendar-" + view}>
+          <div className="calendar-mobile-days" role="group" aria-label="Vybrať deň v týždni">
+            {activeDays.map(day => {
+              const dayItems = events ? eventDays(day) : [];
+              const types = [...new Set(dayItems.map(training => training.kind || "training"))];
+              return <button type="button" key={day} aria-pressed={day === selectedDay}
+                className={(day === today() ? "today " : "") + (day === selectedDay ? "selected" : "")}
+                onClick={() => selectDay(day)}>
+                <span>{new Date(day + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "short", timeZone: "UTC"})}</span>
+                <strong>{new Date(day + "T00:00:00Z").getUTCDate()}</strong>
+                <span className="calendar-mobile-day-dots">{types.map(type => <i className={type} key={type}/>)}</span>
+              </button>;
+            })}
+          </div>
           <div className="calendar-time-scroll">
             <div className="calendar-time-grid" style={{"--calendar-day-count": activeDays.length}}>
               <div className="calendar-time-corner"/>
@@ -1002,6 +1020,13 @@ function Calendar({trainings, places, refresh, openTraining}) {
             </div>
           </div>
           <div className="calendar-legend">{Object.entries(kinds).map(([type, label]) => <span key={type}><span className={"event-marker " + type}/>{label}</span>)}</div>
+        </section>}
+        {events && <section className="calendar-mobile-agenda" aria-live="polite">
+          <h2>{selectedDay ? new Date(selectedDay + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "long", day: "numeric", month: "long", timeZone: "UTC"}) : "Udalosti"}</h2>
+          {!selectedDay && <Empty>Vyber deň v kalendári na zobrazenie udalostí.</Empty>}
+          {selectedDay && eventDays(selectedDay).length === 0 && <Empty>Na tento deň nie sú naplánované žiadne udalosti.</Empty>}
+          {selectedDay && eventDays(selectedDay).map(training => <TrainingCard key={training.id} training={training} staff={staff}
+            canRespond={mayRespond(user, training)} refresh={refresh} open={() => openTraining(training.id)} />)}
         </section>}
         {(mayPropose || mayCreateEvent) && <div className="calendar-actions">
           {mayPropose && <button className="primary" disabled={!selectedDay} onClick={() => setProposalEditor({})}><Plus size={17}/>Navrhnúť tréning{selectedDay ? " na " + formatShortDate(selectedDay) : ""}</button>}
