@@ -862,7 +862,14 @@ function TrainingDetail({training, canRespond, places, close, refresh}) {
   </Modal>;
 }
 
-function isoWeekNumber(key) {\n  const date = new Date(key + "T00:00:00Z");\n  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));\n  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));\n  return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);\n}\n\nfunction Calendar({trainings, places, refresh, openTraining}) {
+function isoWeekNumber(key) {
+  const date = new Date(key + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+}
+
+function Calendar({trainings, places, refresh, openTraining}) {
   const user = useContext(PermissionContext);
   const can = useRight();
   const proposals = can("calendar.proposals.read");
