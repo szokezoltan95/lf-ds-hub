@@ -872,63 +872,145 @@ function Calendar({trainings, places, refresh, openTraining}) {
   const staff = can("calendar.rsvp.summary");
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [selectedDay, setSelectedDay] = useState(null);
+  const [view, setView] = useState("month");
   const [create, setCreate] = useState(false);
   const [proposalEditor, setProposalEditor] = useState(null);
   const [year, monthNumber] = month.split("-").map(Number);
-  const start = new Date(Date.UTC(year, monthNumber - 1, 1));
-  const padding = (start.getUTCDay() + 6) % 7;
-  const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-  function moveMonth(offset) {
-    setMonth(new Date(Date.UTC(year, monthNumber - 1 + offset, 1)).toISOString().slice(0, 7));
-    setSelectedDay(null);
+  const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1));
+  const monthPadding = (monthStart.getUTCDay() + 6) % 7;
+  const monthDays = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const anchorDay = selectedDay || today();
+  const anchorDate = new Date(anchorDay + "T00:00:00Z");
+  const monday = new Date(anchorDate);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const weekDays = Array.from({length: 7}, (_, index) => {
+    const day = new Date(monday);
+    day.setUTCDate(monday.getUTCDate() + index);
+    return day.toISOString().slice(0, 10);
+  });
+  const activeDays = view === "week" ? weekDays : [anchorDay];
+  const hours = Array.from({length: 17}, (_, index) => index + 6);
+  const periodLabel = view === "month"
+    ? monthStart.toLocaleDateString(uiLocale(), {month: "long", year: "numeric", timeZone: "UTC"})
+    : view === "week"
+      ? formatShortDate(weekDays[0]) + " – " + formatShortDate(weekDays[6])
+      : new Date(anchorDay + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
+  const eventDays = key => trainings.filter(training => {
+    if (training.cancelled) return false;
+    const first = dayKey(training.starts_at);
+    const last = dayKey(training.ends_at || training.starts_at);
+    return first <= key && last >= key;
+  }).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  function selectDay(key) {
+    setSelectedDay(key);
+    setMonth(key.slice(0, 7));
   }
-  const shown = trainings.filter(t => dayKey(t.starts_at).startsWith(month) && (!selectedDay || dayKey(t.starts_at) === selectedDay))
-    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  function shiftDay(key, amount) {
+    const date = new Date(key + "T00:00:00Z");
+    date.setUTCDate(date.getUTCDate() + amount);
+    return date.toISOString().slice(0, 10);
+  }
+  function movePeriod(amount) {
+    if (view === "month") {
+      setMonth(new Date(Date.UTC(year, monthNumber - 1 + amount, 1)).toISOString().slice(0, 7));
+      setSelectedDay(null);
+      return;
+    }
+    const next = shiftDay(anchorDay, amount * (view === "week" ? 7 : 1));
+    setSelectedDay(next);
+    setMonth(next.slice(0, 7));
+  }
+  function changeView(next) {
+    setView(next);
+    if (next !== "month" && !selectedDay) setSelectedDay(today());
+  }
+  function openEvent(training) {
+    openTraining(training.id);
+  }
+  function renderEvent(training, compact = false) {
+    const type = training.kind || "training";
+    return <button type="button" key={training.id} className={"calendar-event-chip " + type + (compact ? " compact" : "")}
+      title={date(training.starts_at) + " · " + training.title}
+      onClick={() => openEvent(training)}>
+      <time>{clock(training.starts_at)}</time><span>{training.title}</span>
+    </button>;
+  }
+  function eventsAt(day, hour) {
+    if (!events) return [];
+    return eventDays(day).filter(training => dayKey(training.starts_at) === day &&
+      Math.max(6, Math.min(22, Number(clubLocal(training.starts_at).slice(11, 13)))) === hour);
+  }
   if (!events && !proposals && !mayCreateEvent && !mayPropose) return <Empty>Nemáš prístup k udalostiam.</Empty>;
   return <>
-    <PageToolbar><div className="page-toolbar-row">
+    <PageToolbar><div className="page-toolbar-row calendar-toolbar">
+      <div className="segmented calendar-view-switch" role="group" aria-label="Rozloženie kalendára">
+        {[["month", "Mesiac"], ["week", "Týždeň"], ["day", "Deň"]].map(([key, label]) =>
+          <button type="button" key={key} aria-pressed={view === key} onClick={() => changeView(key)}>{label}</button>)}
+      </div>
       <div className="period-control">
-        <button className="icon-button" aria-label="Predchádzajúci mesiac" onClick={() => moveMonth(-1)}><ChevronLeft size={18} /></button>
-        <span aria-live="polite">{start.toLocaleDateString(uiLocale(), {month: "long", year: "numeric", timeZone: "UTC"})}</span>
-        <button className="icon-button" aria-label="Nasledujúci mesiac" onClick={() => moveMonth(1)}><ChevronRight size={18} /></button>
+        <button type="button" className="icon-button" aria-label="Predchádzajúce obdobie" onClick={() => movePeriod(-1)}><ChevronLeft size={18}/></button>
+        <span aria-live="polite" className="calendar-period-label">{periodLabel}</span>
+        <button type="button" className="icon-button" aria-label="Nasledujúce obdobie" onClick={() => movePeriod(1)}><ChevronRight size={18}/></button>
+        <button type="button" className="calendar-today-button" onClick={() => {setSelectedDay(today());setMonth(today().slice(0, 7));}}>Dnes</button>
       </div>
     </div></PageToolbar>
-    <div className="calendar-month-layout">
-      <div className="calendar-column">
-        <section className="card calendar">
-          <div className="calendar-grid">{["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map(day => <span className="weekday" key={day}>{day}</span>)}
-            {Array.from({length: padding}, (_, i) => <span key={"pad" + i} />)}
-            {Array.from({length: days}, (_, i) => {
-              const key = month + "-" + String(i + 1).padStart(2, "0");
-              const activities = trainings.filter(t => dayKey(t.starts_at) === key && !t.cancelled);
-              const types = [...new Set(activities.map(t => t.kind || "training"))];
-              const summary = activities.map(t => kinds[t.kind || "training"] + ": " + t.title).join(", ");
-              return <div key={key} className="calendar-day-cell">
-                <button aria-label={"Vybrať " + formatShortDate(key) + (summary ? " · " + summary : "")} aria-pressed={selectedDay === key}
-                  className={"calendar-day-select " + (key === today() ? "today " : "") + (key === selectedDay ? "selected " : "") + (types.length ? "has-activities " : "") + (types.length === 1 ? "activity-" + types[0] : "")}
-                  onClick={() => setSelectedDay(selectedDay === key ? null : key)}>
-                  <span className="calendar-day-number">{i + 1}</span>
-                  {types.length > 0 && <span className="calendar-markers" aria-hidden="true">{types.map(type => <span className={"event-marker " + type} key={type} />)}</span>}
-                  {activities.length > 0 && <span className="calendar-event-count" aria-hidden="true">{activities.length}</span>}
+    <div className={"calendar-month-layout " + (proposals ? "has-proposals" : "")}>
+      <section className="calendar-column">
+        {view === "month" && <section className="card calendar">
+          <div className="calendar-grid calendar-month-grid">
+            {["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map((day, index) => <span className="weekday" key={day + index}>{day}</span>)}
+            {Array.from({length: monthPadding}, (_, index) => <span className="calendar-empty-day" key={"pad" + index}/>)}
+            {Array.from({length: monthDays}, (_, index) => {
+              const key = month + "-" + String(index + 1).padStart(2, "0");
+              const activities = events ? eventDays(key) : [];
+              const visible = activities.slice(0, 3);
+              const summary = activities.map(training => training.title).join(", ");
+              return <div key={key} className={"calendar-day-cell " + (key === selectedDay ? "is-selected" : "")}>
+                <button type="button" aria-label={"Vybrať " + formatShortDate(key) + (summary ? " · " + summary : "")} aria-pressed={selectedDay === key}
+                  className={"calendar-day-select " + (key === today() ? "today" : "")}
+                  onClick={() => selectDay(key)}>
+                  <span className="calendar-day-number">{index + 1}</span>
                 </button>
                 {mayCreateEvent && selectedDay === key && <button type="button" className="calendar-day-add icon-button"
                   aria-label={"Pridať udalosť na " + formatShortDate(key)} title={"Pridať udalosť na " + formatShortDate(key)}
-                  onClick={() => {setSelectedDay(key);setCreate(true);}}><Plus size={14}/></button>}
+                  onClick={() => {selectDay(key);setCreate(true);}}><Plus size={14}/></button>}
+                {visible.map(training => renderEvent(training, true))}
+                {activities.length > visible.length && <span className="calendar-more-events">+{activities.length - visible.length}</span>}
               </div>;
-            })}</div>
-          <div className="calendar-legend">{Object.entries(kinds).map(([type, name]) => <span key={type}><span className={"event-marker " + type} />{name}</span>)}</div>
-        </section>
+            })}
+          </div>
+          <div className="calendar-legend">{Object.entries(kinds).map(([type, label]) => <span key={type}><span className={"event-marker " + type}/>{label}</span>)}</div>
+        </section>}
+        {view !== "month" && <section className={"card calendar calendar-timeline calendar-" + view}>
+          <div className="calendar-time-scroll">
+            <div className="calendar-time-grid" style={{"--calendar-day-count": activeDays.length}}>
+              <div className="calendar-time-corner"/>
+              {activeDays.map(day => <div key={day} className={"calendar-time-day " + (day === today() ? "today " : "") + (day === selectedDay ? "selected" : "")}>
+                <button type="button" className="calendar-time-day-select" aria-pressed={day === selectedDay} onClick={() => selectDay(day)}>
+                  <strong>{new Date(day + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "short", timeZone: "UTC"})}</strong>
+                  <span>{formatShortDate(day)}</span>
+                </button>
+                {mayCreateEvent && day === selectedDay && <button type="button" className="calendar-time-day-add" aria-label={"Pridať udalosť na " + formatShortDate(day)}
+                  onClick={() => {selectDay(day);setCreate(true);}}><Plus size={13}/></button>}
+              </div>)}
+              {hours.map(hour => <React.Fragment key={hour}>
+                <time className="calendar-hour-label">{String(hour).padStart(2, "0")}:00</time>
+                {activeDays.map(day => <div key={day + "-" + hour} className="calendar-hour-cell">
+                  {eventsAt(day, hour).map(training => renderEvent(training))}
+                </div>)}
+              </React.Fragment>)}
+            </div>
+          </div>
+          <div className="calendar-legend">{Object.entries(kinds).map(([type, label]) => <span key={type}><span className={"event-marker " + type}/>{label}</span>)}</div>
+        </section>}
         {(mayPropose || mayCreateEvent) && <div className="calendar-actions">
           {mayPropose && <button className="primary" disabled={!selectedDay} onClick={() => setProposalEditor({})}><Plus size={17}/>Navrhnúť tréning{selectedDay ? " na " + formatShortDate(selectedDay) : ""}</button>}
           {mayCreateEvent && <button className="primary" onClick={() => setCreate(true)}><Plus size={17}/>{selectedDay ? "Pridať udalosť na " + formatShortDate(selectedDay) : "Pridať udalosť"}</button>}
         </div>}
-      </div>
-      <div className="event-list">{events && (shown.length ? shown.map((t, i) => <React.Fragment key={t.id}>
-        {(i === 0 || dayKey(shown[i - 1].starts_at) !== dayKey(t.starts_at)) && <h2 className="day-heading">{new Date(t.starts_at).toLocaleDateString(uiLocale(), {weekday: "long", day: "numeric", month: "long", timeZone})}</h2>}
-        <TrainingCard training={t} staff={staff} canRespond={mayRespond(user, t)} refresh={refresh} open={() => openTraining(t.id)} />
-      </React.Fragment>) : <Empty>V tomto období nie sú žiadne udalosti.</Empty>)}
-        {proposals && <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay} editor={proposalEditor} setEditor={setProposalEditor} />}
-      </div>
+      </section>
+      {proposals && <aside className="calendar-proposal-panel">
+        <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay} editor={proposalEditor} setEditor={setProposalEditor} />
+      </aside>}
     </div>
     {create && <Modal title="Nová udalosť" close={() => setCreate(false)}><TrainingForm initialDay={selectedDay} places={places} done={async () => {setCreate(false); await refresh();}} /></Modal>}
   </>;
