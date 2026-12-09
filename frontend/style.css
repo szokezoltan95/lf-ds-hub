@@ -1259,10 +1259,11 @@ html[data-color-scheme="dark"] .modal::backdrop {background:rgba(0,0,0,.68);back
 .calendar-actions {padding-top:2px}
 .desktop-date-time {display:none; position:relative; min-width:0}
 .mobile-datetime-input {display:block}
-.desktop-date-time-controls {display:grid; grid-template-columns:minmax(0,1fr) 18px minmax(96px,.6fr); align-items:center; gap:7px; position:relative}
-.desktop-date-time-controls .date-picker-date,.desktop-date-time-controls .date-picker-time,.date-picker-time-row input {width:100%; min-width:0; margin:0}
-.desktop-date-time-controls .date-picker-date {cursor:pointer}
-.date-time-calendar-icon {justify-self:center; color:var(--muted); pointer-events:none}
+.desktop-date-time-trigger {display:flex; width:100%; min-height:44px; align-items:center; gap:9px; text-align:left; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:9px 12px}
+.desktop-date-time-trigger > svg {flex:none; color:var(--muted)}
+.desktop-date-time-trigger > span:nth-of-type(1) {flex:1}
+.date-time-trigger-divider {width:1px; align-self:stretch; background:var(--line)}
+.date-picker-time-row input {width:100%; min-width:0; margin:0}
 .date-picker-popover {position:absolute; z-index:120; top:calc(100% + 8px); left:0; width:min(340px,calc(100vw - 48px)); padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--ink); box-shadow:0 16px 40px #0004}
 .date-picker-heading {display:grid; gap:12px; margin-bottom:12px}
 .date-picker-heading > strong {font-size:14px}
