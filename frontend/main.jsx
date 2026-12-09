@@ -862,7 +862,7 @@ function TrainingDetail({training, canRespond, places, close, refresh}) {
   </Modal>;
 }
 
-function Calendar({trainings, places, refresh, openTraining}) {
+function isoWeekNumber(key) {\n  const date = new Date(key + "T00:00:00Z");\n  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));\n  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));\n  return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);\n}\n\nfunction Calendar({trainings, places, refresh, openTraining}) {
   const user = useContext(PermissionContext);
   const can = useRight();
   const proposals = can("calendar.proposals.read");
@@ -875,6 +875,16 @@ function Calendar({trainings, places, refresh, openTraining}) {
   const [view, setView] = useState("month");
   const [create, setCreate] = useState(false);
   const [proposalEditor, setProposalEditor] = useState(null);
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 1099px)").matches);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1099px)");
+    const update = () => setIsMobile(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const effectiveView = isMobile ? "month" : view;
   const [year, monthNumber] = month.split("-").map(Number);
   const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1));
   const monthPadding = (monthStart.getUTCDay() + 6) % 7;
@@ -888,11 +898,11 @@ function Calendar({trainings, places, refresh, openTraining}) {
     day.setUTCDate(monday.getUTCDate() + index);
     return day.toISOString().slice(0, 10);
   });
-  const activeDays = view === "week" ? weekDays : [anchorDay];
+  const activeDays = effectiveView === "week" ? weekDays : [anchorDay];
   const hours = Array.from({length: 17}, (_, index) => index + 6);
-  const periodLabel = view === "month"
+  const periodLabel = effectiveView === "month"
     ? monthStart.toLocaleDateString(uiLocale(), {month: "long", year: "numeric", timeZone: "UTC"})
-    : view === "week"
+    : effectiveView === "week"
       ? formatShortDate(weekDays[0]) + " – " + formatShortDate(weekDays[6])
       : new Date(anchorDay + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
   const eventDays = key => trainings.filter(training => {
@@ -900,7 +910,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
     const first = dayKey(training.starts_at);
     const last = dayKey(training.ends_at || training.starts_at);
     return first <= key && last >= key;
-  }).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  }).filter(training => !searchQuery.trim() || training.title.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase())).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
   function selectDay(key) {
     setSelectedDay(key);
     setMonth(key.slice(0, 7));
@@ -911,12 +921,12 @@ function Calendar({trainings, places, refresh, openTraining}) {
     return date.toISOString().slice(0, 10);
   }
   function movePeriod(amount) {
-    if (view === "month") {
+    if (effectiveView === "month") {
       setMonth(new Date(Date.UTC(year, monthNumber - 1 + amount, 1)).toISOString().slice(0, 7));
       setSelectedDay(null);
       return;
     }
-    const next = shiftDay(anchorDay, amount * (view === "week" ? 7 : 1));
+    const next = shiftDay(anchorDay, amount * (effectiveView === "week" ? 7 : 1));
     setSelectedDay(next);
     setMonth(next.slice(0, 7));
   }
@@ -943,20 +953,32 @@ function Calendar({trainings, places, refresh, openTraining}) {
   if (!events && !proposals && !mayCreateEvent && !mayPropose) return <Empty>Nemáš prístup k udalostiam.</Empty>;
   return <>
     <PageToolbar><div className="page-toolbar-row calendar-toolbar">
-      <div className="segmented calendar-view-switch" role="group" aria-label="Rozloženie kalendára">
-        {[["month", "Mesiac"], ["week", "Týždeň"], ["day", "Deň"]].map(([key, label]) =>
-          <button type="button" key={key} aria-pressed={view === key} onClick={() => changeView(key)}>{label}</button>)}
+      <div className="calendar-heading">
+        <div className="calendar-date-badge"><span>{anchorDate.toLocaleDateString(uiLocale(), {month:"short", timeZone:"UTC"}).replace(".", "").toUpperCase()}.</span><strong>{anchorDate.getUTCDate()}</strong></div>
+        <div className="calendar-heading-copy"><div><strong className="calendar-period-label" aria-live="polite">{periodLabel}</strong><span className="calendar-week-badge">{localizeText("Týždeň", activeLanguage)} {isoWeekNumber(anchorDay)}</span></div>
+          <span className="calendar-range-label">{effectiveView === "month"
+            ? new Date(Date.UTC(year, monthNumber - 1, 1)).toLocaleDateString(uiLocale(), {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"}) + " – " + new Date(Date.UTC(year, monthNumber, 0)).toLocaleDateString(uiLocale(), {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"})
+            : effectiveView === "week" ? formatShortDate(weekDays[0]) + " – " + formatShortDate(weekDays[6]) : formatShortDate(anchorDay)}</span></div>
       </div>
-      <div className="period-control">
-        <button type="button" className="icon-button" aria-label="Predchádzajúce obdobie" onClick={() => movePeriod(-1)}><ChevronLeft size={18}/></button>
-        <span aria-live="polite" className="calendar-period-label">{periodLabel}</span>
-        <button type="button" className="icon-button" aria-label="Nasledujúce obdobie" onClick={() => movePeriod(1)}><ChevronRight size={18}/></button>
-        <button type="button" className="calendar-today-button" onClick={() => {setSelectedDay(today());setMonth(today().slice(0, 7));}}>Dnes</button>
+      <div className="calendar-header-controls">
+        {events && <div className={"calendar-search-wrap " + (searchOpen ? "is-open" : "")}>
+          {searchOpen && <input autoFocus type="search" aria-label="Hľadať udalosti" placeholder="Hľadať udalosti…" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} onKeyDown={event => {if(event.key === "Escape"){setSearchQuery("");setSearchOpen(false);}}}/>}
+          <button type="button" className="icon-button calendar-search-button" aria-label="Hľadať udalosti" onClick={() => {if(searchOpen && searchQuery){setSearchQuery("");}else setSearchOpen(!searchOpen);}}><Search size={18}/></button>
+        </div>}
+        <div className="calendar-header-nav">
+          <button type="button" className="icon-button" aria-label="Predchádzajúce obdobie" onClick={() => movePeriod(-1)}><ChevronLeft size={18}/></button>
+          <button type="button" className="calendar-today-button" onClick={() => {setSelectedDay(today());setMonth(today().slice(0, 7));}}>Dnes</button>
+          <button type="button" className="icon-button" aria-label="Nasledujúce obdobie" onClick={() => movePeriod(1)}><ChevronRight size={18}/></button>
+        </div>
+        {!isMobile && <select className="calendar-view-select" aria-label="Rozloženie kalendára" value={view} onChange={event => changeView(event.target.value)}>
+          <option value="month">Mesačný pohľad</option><option value="week">Týždenný pohľad</option><option value="day">Denný pohľad</option>
+        </select>}
+        {mayCreateEvent && <button className="primary calendar-add-event" onClick={() => setCreate(true)}><Plus size={16}/>Pridať udalosť</button>}
       </div>
     </div></PageToolbar>
     <div className={"calendar-month-layout " + (proposals ? "has-proposals" : "")}>
       <section className="calendar-column">
-        {view === "month" && <section className="card calendar">
+        {effectiveView === "month" && <section className="card calendar">
           <div className="calendar-grid calendar-month-grid">
             {["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map((day, index) => <span className="weekday" key={day + index}>{day}</span>)}
             {Array.from({length: monthPadding}, (_, index) => <span className="calendar-empty-day" key={"pad" + index}/>)}
@@ -986,7 +1008,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
           </div>
           <div className="calendar-legend">{Object.entries(kinds).map(([type, label]) => <span key={type}><span className={"event-marker " + type}/>{label}</span>)}</div>
         </section>}
-        {view !== "month" && <section className={"card calendar calendar-timeline calendar-" + view}>
+        {effectiveView !== "month" && <section className={"card calendar calendar-timeline calendar-" + effectiveView}>
           <div className="calendar-mobile-days" role="group" aria-label="Vybrať deň v týždni">
             {activeDays.map(day => {
               const dayItems = events ? eventDays(day) : [];
@@ -1028,13 +1050,11 @@ function Calendar({trainings, places, refresh, openTraining}) {
           {selectedDay && eventDays(selectedDay).map(training => <TrainingCard key={training.id} training={training} staff={staff}
             canRespond={mayRespond(user, training)} refresh={refresh} open={() => openTraining(training.id)} />)}
         </section>}
-        {(mayPropose || mayCreateEvent) && <div className="calendar-actions">
-          {mayPropose && <button className="primary" disabled={!selectedDay} onClick={() => setProposalEditor({})}><Plus size={17}/>Navrhnúť tréning{selectedDay ? " na " + formatShortDate(selectedDay) : ""}</button>}
-          {mayCreateEvent && <button className="primary" onClick={() => setCreate(true)}><Plus size={17}/>{selectedDay ? "Pridať udalosť na " + formatShortDate(selectedDay) : "Pridať udalosť"}</button>}
-        </div>}
+
       </section>
-      {proposals && <aside className="calendar-proposal-panel">
-        <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay} editor={proposalEditor} setEditor={setProposalEditor} />
+      {(proposals || mayPropose) && <aside className="calendar-proposal-panel">
+        {mayPropose && <button className="primary calendar-propose-button" disabled={!selectedDay} onClick={() => setProposalEditor({})}><Plus size={17}/>Navrhnúť tréning{selectedDay ? " na " + formatShortDate(selectedDay) : ""}</button>}
+        {proposals && <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay} editor={proposalEditor} setEditor={setProposalEditor} />}
       </aside>}
     </div>
     {create && <Modal title="Nová udalosť" close={() => setCreate(false)}><TrainingForm initialDay={selectedDay} places={places} done={async () => {setCreate(false); await refresh();}} /></Modal>}
