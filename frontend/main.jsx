@@ -58,7 +58,6 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
   }
   function chooseDay(day) {
     update(day + "T" + (selectedTime || "17:00"));
-    setOpen(false);
   }
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1100px)");
@@ -86,15 +85,15 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
   return <>
     <div className="desktop-date-time" ref={root}>
       <input type="hidden" name={desktop ? name : undefined} value={currentValue || ""} />
-      <div className="desktop-date-time-controls">
-        <input className="date-picker-date" type="text" readOnly required={required}
-          value={selectedDay ? formatShortDate(selectedDay) : ""} placeholder="DD.MM.RRRR"
-          aria-label="Dátum" aria-haspopup="dialog" aria-expanded={open} onClick={togglePicker}
-          onKeyDown={event => {if (event.key === "Enter" || event.key === " ") {event.preventDefault();togglePicker();}}} />
-        <CalendarDays size={17} className="date-time-calendar-icon"/>
-        <input className="date-picker-time" type="time" lang="sk-SK" step="60" required={required}
-          aria-label="Čas" value={selectedTime} onChange={event => update(selectedDay && event.target.value ? selectedDay + "T" + event.target.value : "")} />
-      </div>
+      <button type="button" className="desktop-date-time-trigger" aria-haspopup="dialog" aria-expanded={open}
+        data-datetime-required={required ? currentValue || "" : undefined}
+        onClick={togglePicker}>
+        <CalendarDays size={17}/>
+        <span>{selectedDay ? formatShortDate(selectedDay) : "DD.MM.RRRR"}</span>
+        <span className="date-time-trigger-divider"/>
+        <Clock size={17}/>
+        <span>{selectedTime || "––:––"}</span>
+      </button>
       {open && <div className="date-picker-popover" role="dialog" aria-label="Výber dátumu a času">
         <div className="date-picker-heading">
           <strong>Dátum</strong>
@@ -114,10 +113,14 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
               onClick={() => chooseDay(day)}>{index + 1}</button>;
           })}
         </div>
+        <label className="date-picker-time-row">Čas
+          <input type="time" lang="sk-SK" step="60" value={selectedTime}
+            onChange={event => update(selectedDay && event.target.value ? selectedDay + "T" + event.target.value : "")} />
+        </label>
       </div>}
     </div>
     <input className="mobile-datetime-input" type="datetime-local" lang="sk-SK" name={desktop ? undefined : name}
-      value={currentValue || ""} required={required} onChange={event => update(event.target.value)} />
+      value={currentValue || ""} required={!desktop && required} onChange={event => update(event.target.value)} />
   </>;
 }
 
@@ -155,6 +158,9 @@ function Form({submit, children, label, reset = false}) {
     setBusy(true);
     setError("");
     try {
+      const missingDateTime = [...form.querySelectorAll("[data-datetime-required]")].some(field =>
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(field.dataset.datetimeRequired || ""));
+      if (missingDateTime) throw new Error("Vyplň dátum a čas.");
       await submit(Object.fromEntries(new FormData(form)));
       if (reset) form.reset();
     } catch (error) {
