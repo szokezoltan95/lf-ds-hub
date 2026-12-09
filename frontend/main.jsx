@@ -23,7 +23,9 @@ const batteryStateLabels = {in_drone: "V drone", charged: "Nabitá", discharged:
 const timeZone = "Europe/Bratislava";
 const formatShortDate = value => {
   const dateValue = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(value + "T00:00:00Z") : new Date(value);
-  return new Intl.DateTimeFormat("sk-SK", {day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Bratislava"}).format(dateValue);
+  const parts = new Intl.DateTimeFormat("sk-SK", {day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Bratislava"}).formatToParts(dateValue);
+  const part = type => parts.find(item => item.type === type)?.value || "";
+  return part("day") + "." + part("month") + "." + part("year");
 };
 const date = value => formatShortDate(value) + " " + new Intl.DateTimeFormat("sk-SK", {hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone}).format(new Date(value));
 const past = t => new Date(t.starts_at) <= new Date();
