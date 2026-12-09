@@ -592,3 +592,16 @@ Object.assign(ukrainianExtra, {
   "Predchádzajúce obdobie": "Попередній період",
   "Nasledujúce obdobie": "Наступний період"
 });
+
+Object.assign(englishExtra, {
+  "Vybrať deň v týždni": "Choose a day of the week",
+  "Vyber deň v kalendári na zobrazenie udalostí.": "Select a date on the calendar to see its events.",
+  "Na tento deň nie sú naplánované žiadne udalosti.": "No events are scheduled for this day.",
+  "Udalosti": "Events"
+});
+Object.assign(ukrainianExtra, {
+  "Vybrať deň v týždni": "Виберіть день тижня",
+  "Vyber deň v kalendári na zobrazenie udalostí.": "Виберіть дату в календарі, щоб переглянути події.",
+  "Na tento deň nie sú naplánované žiadne udalosti.": "На цей день подій не заплановано.",
+  "Udalosti": "Події"
+});
