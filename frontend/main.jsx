@@ -347,11 +347,10 @@ function ProposalForm({proposal, initialDay, done}) {
   </Form>;
 }
 
-function TrainingProposals({refresh, openTraining, selectedDay}) {
+function TrainingProposals({refresh, openTraining, selectedDay, editor, setEditor}) {
   const user = useContext(PermissionContext);
   const can = useRight();
   const [items, setItems] = useState([]);
-  const [editor, setEditor] = useState(null);
   const [error, setError] = useState("");
   async function load() {setItems(await api("training-proposals"));}
   useEffect(() => {load().catch(problem => setError(problem.message));}, []);
@@ -362,12 +361,10 @@ function TrainingProposals({refresh, openTraining, selectedDay}) {
   }
   const visibleItems = selectedDay ? items.filter(proposal => proposal.options.some(option => dayKey(option.starts_at) === selectedDay)) : items;
   return <section className="training-proposals">
-    {selectedDay && can("calendar.proposals.create") && <button className="primary" onClick={() => setEditor({})}><Plus size={17}/>Navrhnúť tréning na {formatShortDate(selectedDay)}</button>}
-    {editor && <section className="card proposal-editor"><h2>{editor.id ? "Upraviť návrh" : "Nový návrh tréningu"}</h2>
+    {editor && <Modal title={editor.id ? "Upraviť návrh" : "Nový návrh tréningu"} close={() => setEditor(null)}>
       <ProposalForm key={editor.id || selectedDay || "new"} proposal={editor.id ? editor : null} initialDay={selectedDay}
         done={async () => {await load();setEditor(null);}} />
-      <button type="button" onClick={() => setEditor(null)}>Zrušiť návrh</button>
-    </section>}
+    </Modal>}
     {error && <p className="error" role="alert">{error}</p>}
     {visibleItems.length === 0 && <Empty>{selectedDay ? "Na tento dátum zatiaľ nie sú návrhy tréningov." : "Zatiaľ nie sú žiadne návrhy tréningov."}</Empty>}
     {visibleItems.map(proposal => <article className="card" key={proposal.id}>
@@ -738,11 +735,14 @@ function Calendar({trainings, places, refresh, openTraining}) {
   const user = useContext(PermissionContext);
   const can = useRight();
   const proposals = can("calendar.proposals.read");
+  const mayPropose = can("calendar.proposals.create");
+  const mayCreateEvent = maySchedule(user);
   const events = can("calendar.events.read");
   const staff = can("calendar.rsvp.summary");
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [selectedDay, setSelectedDay] = useState(null);
   const [create, setCreate] = useState(false);
+  const [proposalEditor, setProposalEditor] = useState(null);
   const [year, monthNumber] = month.split("-").map(Number);
   const start = new Date(Date.UTC(year, monthNumber - 1, 1));
   const padding = (start.getUTCDay() + 6) % 7;
@@ -753,7 +753,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
   }
   const shown = trainings.filter(t => dayKey(t.starts_at).startsWith(month) && (!selectedDay || dayKey(t.starts_at) === selectedDay))
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
-  if (!events && !proposals && !maySchedule(user)) return <Empty>Nemáš prístup k udalostiam.</Empty>;
+  if (!events && !proposals && !mayCreateEvent && !mayPropose) return <Empty>Nemáš prístup k udalostiam.</Empty>;
   return <>
     <PageToolbar><div className="page-toolbar-row">
       <div className="period-control">
@@ -761,40 +761,47 @@ function Calendar({trainings, places, refresh, openTraining}) {
         <span aria-live="polite">{start.toLocaleDateString(uiLocale(), {month: "long", year: "numeric", timeZone: "UTC"})}</span>
         <button className="icon-button" aria-label="Nasledujúci mesiac" onClick={() => moveMonth(1)}><ChevronRight size={18} /></button>
       </div>
-      {maySchedule(user) && <button className="primary page-primary" onClick={() => setCreate(true)}><Plus size={18} />
-        {selectedDay ? <>Pridať udalosť na {formatShortDate(selectedDay)}</> : "Naplánovať"}
-      </button>}
     </div></PageToolbar>
     <div className="calendar-month-layout">
-      <section className="card calendar">
-        <div className="calendar-grid">{["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map(day => <span className="weekday" key={day}>{day}</span>)}
-          {Array.from({length: padding}, (_, i) => <span key={"pad" + i} />)}
-          {Array.from({length: days}, (_, i) => {
-            const key = month + "-" + String(i + 1).padStart(2, "0");
-            const activities = trainings.filter(t => dayKey(t.starts_at) === key && !t.cancelled);
-            const types = [...new Set(activities.map(t => t.kind || "training"))];
-            const summary = activities.map(t => kinds[t.kind || "training"] + ": " + t.title).join(", ");
-            return <button key={key} aria-label={"Vybrať " + formatShortDate(key) + (summary ? " · " + summary : "")} aria-pressed={selectedDay === key}
-              className={(key === today() ? "today " : "") + (key === selectedDay ? "selected " : "") + (types.length ? "has-activities " : "") + (types.length === 1 ? "activity-" + types[0] : "")}
-              onClick={() => setSelectedDay(selectedDay === key ? null : key)}>
-              <span className="calendar-day-number">{i + 1}</span>
-              {types.length > 0 && <span className="calendar-markers" aria-hidden="true">{types.map(type => <span className={"event-marker " + type} key={type} />)}</span>}
-              {activities.length > 0 && <span className="calendar-event-count" aria-hidden="true">{activities.length}</span>}
-            </button>;
-          })}</div>
-        <div className="calendar-legend">{Object.entries(kinds).map(([type, name]) => <span key={type}><span className={"event-marker " + type} />{name}</span>)}</div>
-      </section>
+      <div className="calendar-column">
+        <section className="card calendar">
+          <div className="calendar-grid">{["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map(day => <span className="weekday" key={day}>{day}</span>)}
+            {Array.from({length: padding}, (_, i) => <span key={"pad" + i} />)}
+            {Array.from({length: days}, (_, i) => {
+              const key = month + "-" + String(i + 1).padStart(2, "0");
+              const activities = trainings.filter(t => dayKey(t.starts_at) === key && !t.cancelled);
+              const types = [...new Set(activities.map(t => t.kind || "training"))];
+              const summary = activities.map(t => kinds[t.kind || "training"] + ": " + t.title).join(", ");
+              return <div key={key} className="calendar-day-cell">
+                <button aria-label={"Vybrať " + formatShortDate(key) + (summary ? " · " + summary : "")} aria-pressed={selectedDay === key}
+                  className={"calendar-day-select " + (key === today() ? "today " : "") + (key === selectedDay ? "selected " : "") + (types.length ? "has-activities " : "") + (types.length === 1 ? "activity-" + types[0] : "")}
+                  onClick={() => setSelectedDay(selectedDay === key ? null : key)}>
+                  <span className="calendar-day-number">{i + 1}</span>
+                  {types.length > 0 && <span className="calendar-markers" aria-hidden="true">{types.map(type => <span className={"event-marker " + type} key={type} />)}</span>}
+                  {activities.length > 0 && <span className="calendar-event-count" aria-hidden="true">{activities.length}</span>}
+                </button>
+                {mayCreateEvent && selectedDay === key && <button type="button" className="calendar-day-add icon-button"
+                  aria-label={"Pridať udalosť na " + formatShortDate(key)} title={"Pridať udalosť na " + formatShortDate(key)}
+                  onClick={() => {setSelectedDay(key);setCreate(true);}}><Plus size={14}/></button>}
+              </div>;
+            })}</div>
+          <div className="calendar-legend">{Object.entries(kinds).map(([type, name]) => <span key={type}><span className={"event-marker " + type} />{name}</span>)}</div>
+        </section>
+        {(mayPropose || mayCreateEvent) && <div className="calendar-actions">
+          {mayPropose && <button className="primary" disabled={!selectedDay} onClick={() => setProposalEditor({})}><Plus size={17}/>Navrhnúť tréning{selectedDay ? " na " + formatShortDate(selectedDay) : ""}</button>}
+          {mayCreateEvent && <button className="primary" onClick={() => setCreate(true)}><Plus size={17}/>{selectedDay ? "Pridať udalosť na " + formatShortDate(selectedDay) : "Pridať udalosť"}</button>}
+        </div>}
+      </div>
       <div className="event-list">{events && (shown.length ? shown.map((t, i) => <React.Fragment key={t.id}>
         {(i === 0 || dayKey(shown[i - 1].starts_at) !== dayKey(t.starts_at)) && <h2 className="day-heading">{new Date(t.starts_at).toLocaleDateString(uiLocale(), {weekday: "long", day: "numeric", month: "long", timeZone})}</h2>}
         <TrainingCard training={t} staff={staff} canRespond={mayRespond(user, t)} refresh={refresh} open={() => openTraining(t.id)} />
       </React.Fragment>) : <Empty>V tomto období nie sú žiadne udalosti.</Empty>)}
-        {proposals && <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay} />}
+        {proposals && <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay} editor={proposalEditor} setEditor={setProposalEditor} />}
       </div>
     </div>
     {create && <Modal title="Nová udalosť" close={() => setCreate(false)}><TrainingForm initialDay={selectedDay} places={places} done={async () => {setCreate(false); await refresh();}} /></Modal>}
   </>;
 }
-
 function Members({user,superadmin,onMessage,onCard,onTrialBanner,userId}) {
   const can = useRight();
   const mayManage = member => member.role === "member" || can("members.accounts.manage_staff");
