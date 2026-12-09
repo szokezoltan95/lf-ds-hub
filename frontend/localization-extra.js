@@ -577,3 +577,18 @@ Object.assign(ukrainianExtra, {
   "Minúta": "Хвилина",
   "Nasledujúci mesiac": "Наступний місяць"
 });
+
+Object.assign(englishExtra, {
+  "Rozloženie kalendára": "Calendar view",
+  "Týždeň": "Week",
+  "Dnes": "Today",
+  "Predchádzajúce obdobie": "Previous period",
+  "Nasledujúce obdobie": "Next period"
+});
+Object.assign(ukrainianExtra, {
+  "Rozloženie kalendára": "Вигляд календаря",
+  "Týždeň": "Тиждень",
+  "Dnes": "Сьогодні",
+  "Predchádzajúce obdobie": "Попередній період",
+  "Nasledujúce obdobie": "Наступний період"
+});
