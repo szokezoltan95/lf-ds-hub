@@ -38,7 +38,7 @@ const clubLocal = value => trainingParts.format(new Date(value)).replace(" ", "T
 function DateTimeField({name, value, defaultValue = "", onChange, required = false}) {
   const [localValue, setLocalValue] = useState(value ?? defaultValue);
   const currentValue = value === undefined ? localValue : value;
-  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 780px)").matches);
+  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 1100px)").matches);
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => (currentValue || today()).slice(0, 7));
   const root = useRef(null);
@@ -61,7 +61,7 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
     setOpen(false);
   }
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 780px)");
+    const media = window.matchMedia("(min-width: 1100px)");
     const change = event => setDesktop(event.matches);
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
