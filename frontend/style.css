@@ -1446,3 +1446,21 @@ html[data-color-scheme="dark"] .modal::backdrop {background:rgba(0,0,0,.68);back
   .calendar-header-controls {flex-wrap:wrap}
   .calendar-add-event {flex:1 1 auto}
 }
+
+
+/* Keep calendar controls inside the calendar column, matching the reference component. */
+.calendar-column {display:grid; gap:12px}
+.calendar-toolbar-shell {margin:0; padding:14px 16px}
+.calendar-toolbar-shell .calendar-toolbar {padding:0}
+.calendar-day-cell {cursor:pointer}
+.calendar-day-cell > .calendar-day-add {opacity:0; pointer-events:none; transition:opacity .12s ease, transform .12s ease; transform:scale(.92)}
+.calendar-day-cell:hover > .calendar-day-add,
+.calendar-day-cell:focus-within > .calendar-day-add,
+.calendar-day-cell.is-selected > .calendar-day-add {opacity:1; pointer-events:auto; transform:scale(1)}
+@media (hover:none) {
+  .calendar-day-cell > .calendar-day-add {opacity:0}
+  .calendar-day-cell.is-selected > .calendar-day-add {opacity:1; pointer-events:auto}
+}
+@media (max-width:1099px) {
+  .calendar-toolbar-shell {padding:10px 12px}
+}
