@@ -999,21 +999,22 @@ function Calendar({trainings, places, refresh, openTraining}) {
                 const visible = activities.slice(0, 3);
                 const types = [...new Set(activities.map(training => training.kind || "training"))];
                 const summary = activities.map(training => training.title).join(", ");
-                return <div key={key} className={"calendar-day-cell " + (key === selectedDay ? "is-selected" : "")} onClick={event => {if (!event.target.closest("button")) selectDay(key);}}>
+                const isToday = key === today();
+                return <div key={key} className={"calendar-day-cell" + (isToday ? " is-today" : "") + (key === selectedDay ? " is-selected" : "")} onClick={event => {if (!event.target.closest("button")) selectDay(key);}}>
                   <button type="button" aria-label={"Vybrať " + formatShortDate(key) + (summary ? " · " + summary : "")} aria-pressed={selectedDay === key}
-                    className={"calendar-day-select " + (key === today() ? "today" : "")}
+                    className="calendar-day-select" aria-current={isToday ? "date" : undefined}
                     onClick={() => selectDay(key)}>
                     <span className="calendar-day-number">{index + 1}</span>
-                    {activities.length > 0 && <span className="calendar-day-indicators" aria-hidden="true">
+                    {isMobile && types.length > 0 && <span className="calendar-markers" aria-hidden="true">
                       {types.map(type => <span className={"event-marker " + type} key={type}/>)}
-                      <small>{activities.length}</small>
                     </span>}
+                    {isMobile && activities.length > 0 && <span className="calendar-event-count" aria-hidden="true">{activities.length}</span>}
                   </button>
-                  {mayCreateEvent && <button type="button" className="calendar-day-add icon-button"
+                  {!isMobile && mayCreateEvent && <button type="button" className="calendar-day-add icon-button"
                     aria-label={"Pridať udalosť na " + formatShortDate(key)} title={"Pridať udalosť na " + formatShortDate(key)}
                     onClick={() => {selectDay(key);setCreate(true);}}><Plus size={14}/></button>}
-                  {visible.map(training => renderEvent(training, true))}
-                  {activities.length > visible.length && <span className="calendar-more-events">+{activities.length - visible.length}</span>}
+                  {!isMobile && visible.map(training => renderEvent(training, true))}
+                  {!isMobile && activities.length > visible.length && <span className="calendar-more-events">+{activities.length - visible.length}</span>}
                 </div>;
               })}
             </div>
