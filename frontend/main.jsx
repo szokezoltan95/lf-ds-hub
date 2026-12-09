@@ -59,6 +59,11 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
   function chooseDay(day) {
     update(day + "T" + (selectedTime || "17:00"));
   }
+  function chooseTime(part, nextValue) {
+    const hour = part === "hour" ? nextValue : selectedTime.slice(0, 2);
+    const minute = part === "minute" ? nextValue : selectedTime.slice(3, 5);
+    update(selectedDay && hour && minute ? selectedDay + "T" + hour + ":" + minute : "");
+  }
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1100px)");
     const change = event => setDesktop(event.matches);
@@ -113,10 +118,16 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
               onClick={() => chooseDay(day)}>{index + 1}</button>;
           })}
         </div>
-        <label className="date-picker-time-row">Čas
-          <input type="time" lang="sk-SK" step="60" value={selectedTime}
-            onChange={event => update(selectedDay && event.target.value ? selectedDay + "T" + event.target.value : "")} />
-        </label>
+        <div className="date-picker-time-row"><span>Čas</span>
+          <div className="date-picker-time-select">
+            <select aria-label="Hodina" value={selectedTime.slice(0, 2)} onChange={event => chooseTime("hour", event.target.value)}>
+              <option value="">––</option>{Array.from({length: 24}, (_, hour) => <option key={hour} value={String(hour).padStart(2, "0")}>{String(hour).padStart(2, "0")}</option>)}
+            </select><span>:</span>
+            <select aria-label="Minúta" value={selectedTime.slice(3, 5)} onChange={event => chooseTime("minute", event.target.value)}>
+              <option value="">––</option>{Array.from({length: 60}, (_, minute) => <option key={minute} value={String(minute).padStart(2, "0")}>{String(minute).padStart(2, "0")}</option>)}
+            </select>
+          </div>
+        </div>
       </div>}
     </div>
     <input className="mobile-datetime-input" type="datetime-local" lang="sk-SK" name={desktop ? undefined : name}
