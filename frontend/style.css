@@ -27,7 +27,7 @@ button, .button, .icon-button {
 }
 button:disabled {opacity: .55; cursor: wait;}
 button:hover, .button:hover {border-color: #a5c6d8;}
-button.primary {background: var(--accent); color: #10354b; border-color: var(--accent); font-weight: 650;}
+button:is(.primary, .calendar-propose-button) {background: var(--accent); color: #10354b; border-color: var(--accent); font-weight: 650;}
 .icon-button {width: 44px; flex-shrink: 0; padding: 9px; border-color: transparent;}
 .text-button {background: transparent; border: 0; color: #146588; padding: 8px 0; justify-content: start;}
 button.danger, .danger {color: #a73838;}
@@ -1200,12 +1200,12 @@ html[data-color-scheme="dark"] .dashboard-number,
 html[data-color-scheme="dark"] .big-number {color:#67d8ff!important;}
 html[data-color-scheme="dark"] .dashboard-number span,
 html[data-color-scheme="dark"] .big-number span {color:#d0d0d0!important;}
-html[data-color-scheme="dark"] button.primary,
+html[data-color-scheme="dark"] button:is(.primary, .calendar-propose-button),
 html[data-color-scheme="dark"] .button.primary {
   color:#00151d;
   border-color:transparent;
 }
-html[data-color-scheme="dark"] button.primary:hover,
+html[data-color-scheme="dark"] button:is(.primary, .calendar-propose-button):hover,
 html[data-color-scheme="dark"] .button.primary:hover {background:#62c9f2;color:#00151d;}
 html[data-color-scheme="dark"] .message {background:#111;color:#f5f5f5;}
 html[data-color-scheme="dark"] .message.outgoing {background:#10232b;color:#f5f5f5;}
@@ -1537,7 +1537,14 @@ button.calendar-day-event[aria-pressed=true] {outline:1px solid var(--accent); o
 .calendar-mini-grid .weekday {padding:5px 0; font-size:11px; color:var(--muted)}
 .calendar-mini-grid > button {position:relative; background:transparent; border-color:transparent; justify-content:center}
 .calendar-mini-grid > button[aria-current=date] {border-color:var(--accent)}
+.calendar-day-view .calendar-mini-grid > button[aria-pressed=true] {
+  background:var(--accent);
+  border-color:var(--accent);
+  color:#10354b;
+  font-weight:700;
+}
 .calendar-mini-grid > button.has-events::after {content:""; position:absolute; inset-inline-start:calc(50% - 2px); bottom:3px; width:4px; height:4px; border-radius:50%; background:var(--accent)}
+.calendar-mini-grid > button[aria-pressed=true].has-events::after {background:currentColor}
 .calendar-day-preview {display:grid; justify-items:start; gap:8px; padding:14px; overflow-wrap:anywhere}
 .calendar-day-preview > :is(h2,p) {margin:0}
 .calendar-day-preview h2 {font-size:16px}
