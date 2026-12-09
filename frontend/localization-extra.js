@@ -605,3 +605,18 @@ Object.assign(ukrainianExtra, {
   "Na tento deň nie sú naplánované žiadne udalosti.": "На цей день подій не заплановано.",
   "Udalosti": "Події"
 });
+
+Object.assign(englishExtra, {
+  "Hľadať udalosti": "Search events",
+  "Hľadať udalosti…": "Search events…",
+  "Mesačný pohľad": "Month view",
+  "Týždenný pohľad": "Week view",
+  "Denný pohľad": "Day view"
+});
+Object.assign(ukrainianExtra, {
+  "Hľadať udalosti": "Шукати події",
+  "Hľadať udalosti…": "Шукати події…",
+  "Mesačný pohľad": "Місячний вигляд",
+  "Týždenný pohľad": "Тижневий вигляд",
+  "Denný pohľad": "Денний вигляд"
+});
