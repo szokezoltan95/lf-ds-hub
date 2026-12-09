@@ -889,7 +889,7 @@ function isoWeekNumber(key) {
   return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
 }
 
-function calendarDayBlocks(day, events) {
+function calendarIntervals(day, events) {
   function minuteOfDay(value) {
     const local = clubLocal(value);
     const dateKey = local.slice(0, 10);
@@ -897,13 +897,29 @@ function calendarDayBlocks(day, events) {
     if (dateKey > day) return 1440;
     return Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
   }
-  const blocks = events.map(event => {
+  return events.map(event => {
     const start = minuteOfDay(event.starts_at);
     const end = event.ends_at ? minuteOfDay(event.ends_at) : start + 60;
-    return {event, start, end};
-  }).filter(({event, end}) => end > 0 || dayKey(event.starts_at) === day)
-    .map(block => ({...block, end: Math.min(1440, Math.max(block.start + 24, block.end))}))
-    .sort((a, b) => a.start - b.start);
+    return {event, start, end: Math.min(1440, Math.max(start + 1, end))};
+  }).filter(({event}) => !event.ends_at || dayKey(event.starts_at) === day || minuteOfDay(event.ends_at) > 0);
+}
+
+function calendarHourRange(intervals) {
+  let firstHour = 8;
+  let lastHour = 16;
+  for (const {start, end} of intervals) {
+    firstHour = Math.min(firstHour, Math.floor(start / 60));
+    lastHour = Math.max(lastHour, Math.ceil(end / 60));
+  }
+  return {firstHour, lastHour};
+}
+
+const calendarHourLabel = hour => String(hour).padStart(2, "0") + ":00";
+
+function calendarDayBlocks(intervals, lastHour) {
+  const blocks = intervals.map(block => ({
+    ...block, end: Math.min(lastHour * 60, Math.max(block.start + 24, block.end)),
+  })).sort((a, b) => a.start - b.start);
   let group = [];
   let laneEnds = [];
   let groupEnd = 0;
@@ -924,21 +940,21 @@ function calendarDayBlocks(day, events) {
   return blocks;
 }
 
-function CalendarDayView({day, monthStart, monthPadding, monthDays, items, hasEvents, selectDay, previewId, setPreviewId, openTraining, staff}) {
+function CalendarDayView({day, monthStart, monthPadding, monthDays, items, range, hasEvents, selectDay, previewId, setPreviewId, openTraining, staff}) {
   const scroll = useRef(null);
-  const blocks = calendarDayBlocks(day, items);
+  const {firstHour, lastHour} = range;
+  const hourCount = lastHour - firstHour;
+  const blocks = calendarDayBlocks(items, lastHour);
+  const position = minute => (minute / 60 - firstHour) / hourCount * 100;
   const preview = blocks.find(block => block.event.id === previewId)?.event;
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60000);
     return () => window.clearInterval(timer);
   }, []);
-  const initialHour = Math.min(6, Math.floor((blocks[0]?.start ?? 360) / 60));
   useEffect(() => {
-    const area = scroll.current;
-    const track = area?.firstElementChild;
-    if (track) area.scrollTop = track.offsetHeight * initialHour / 24;
-  }, [day, initialHour]);
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [day, firstHour]);
   const month = monthStart.toISOString().slice(0, 7);
   const [year, monthNumber] = month.split("-").map(Number);
   const localNow = clubLocal(now);
@@ -954,20 +970,22 @@ function CalendarDayView({day, monthStart, monthPadding, monthDays, items, hasEv
   return <section className="calendar-day-view">
     <div className="calendar-day-scroll" ref={scroll}>
       <div className="calendar-day-track">
-        {Array.from({length:24}, (_, hour) => <div className="calendar-day-hour" key={hour}>
-          <time>{String(hour).padStart(2, "0")}:00</time><span/>
+        {Array.from({length:hourCount}, (_, index) => <div className="calendar-day-hour" key={index}>
+          <time>{calendarHourLabel(firstHour + index)}</time><span/>
         </div>)}
         <div className="calendar-day-blocks">
           {blocks.map(({event, start, end, lane, lanes}) => <button type="button" key={event.id}
             className={"calendar-event-chip calendar-day-event " + (event.kind || "training")}
             aria-pressed={previewId === event.id} onClick={() => setPreviewId(event.id)}
-            style={{top:start / 14.4 + "%", height:(end - start) / 14.4 + "%", left:lane / lanes * 100 + "%", width:100 / lanes + "%"}}>
+            style={{top:position(start) + "%", height:(position(end) - position(start)) + "%", left:lane / lanes * 100 + "%", width:100 / lanes + "%"}}>
             <strong>{event.title}</strong>
             <time>{clock(event.starts_at)}{event.ends_at && " – " + clock(event.ends_at)}</time>
           </button>)}
-          {localNow.slice(0, 10) === day && <div className="calendar-now-line" aria-hidden="true" style={{top:nowMinute / 14.4 + "%"}}/>}
+          {localNow.slice(0, 10) === day && nowMinute >= firstHour * 60 && nowMinute < lastHour * 60 &&
+            <div className="calendar-now-line" aria-hidden="true" style={{top:position(nowMinute) + "%"}}/>}
         </div>
       </div>
+      <time className="calendar-day-end">{calendarHourLabel(lastHour)}</time>
     </div>
     <aside className="calendar-day-sidebar">
       <div className="calendar-mini">
@@ -1044,7 +1062,6 @@ function Calendar({trainings, places, refresh, openTraining}) {
     return day.toISOString().slice(0, 10);
   });
   const activeDays = effectiveView === "week" ? weekDays : [anchorDay];
-  const hours = Array.from({length: 17}, (_, index) => index + 6);
   const periodLabel = effectiveView === "month"
     ? monthStart.toLocaleDateString(uiLocale(), {month: "long", year: "numeric", timeZone: "UTC"})
     : effectiveView === "week"
@@ -1059,7 +1076,14 @@ function Calendar({trainings, places, refresh, openTraining}) {
   const query = searchQuery.trim().toLocaleLowerCase();
   const eventDays = key => scheduledOn(key).filter(training =>
     isMobile || !query || training.title.toLocaleLowerCase().includes(query));
-  const agenda = events && selectedDay && effectiveView !== "day" ? scheduledOn(selectedDay) : [];
+  const agendaDay = effectiveView === "day" ? anchorDay : selectedDay;
+  const agenda = events && agendaDay ? scheduledOn(agendaDay) : [];
+  const intervals = Object.fromEntries(effectiveView === "month" ? [] : activeDays.map(day => [
+    day, calendarIntervals(day, events ? scheduledOn(day) : []),
+  ]));
+  const {firstHour, lastHour} = calendarHourRange(Object.values(intervals).flat());
+  const hours = Array.from({length: lastHour - firstHour}, (_, index) => firstHour + index);
+  const hasProposals = proposals || mayPropose;
   function selectDay(key) {
     setPreviewId(null);
     setSelectedDay(key);
@@ -1095,14 +1119,14 @@ function Calendar({trainings, places, refresh, openTraining}) {
     </button>;
   }
   function eventsAt(day, hour) {
-    if (!events) return [];
-    return eventDays(day).filter(training => dayKey(training.starts_at) === day &&
-      Math.max(6, Math.min(22, Number(clubLocal(training.starts_at).slice(11, 13)))) === hour);
+    return intervals[day].filter(({start, event}) =>
+      Math.floor(start / 60) === hour && (!query || event.title.toLocaleLowerCase().includes(query))
+    ).map(({event}) => event);
   }
   if (!events && !proposals && !mayCreateEvent && !mayPropose) return <Empty>Nemáš prístup k udalostiam.</Empty>;
   return <>
 
-    <div className={"calendar-month-layout " + ((proposals || mayPropose) ? "has-proposals" : "")}>
+    <div className={"calendar-month-layout " + ((hasProposals || events) ? "has-sidebar" : "")}>
       <section className="calendar-column">
         <div className="card calendar-frame">
           <header className="calendar-toolbar">
@@ -1164,12 +1188,13 @@ function Calendar({trainings, places, refresh, openTraining}) {
           </section>}
           {effectiveView === "day" && <CalendarDayView
             day={anchorDay} monthStart={monthStart} monthPadding={monthPadding} monthDays={monthDays}
-            items={events ? eventDays(anchorDay) : []} hasEvents={key => events && scheduledOn(key).length > 0}
+            items={intervals[anchorDay].filter(({event}) => !query || event.title.toLocaleLowerCase().includes(query))}
+            range={{firstHour, lastHour}} hasEvents={key => events && scheduledOn(key).length > 0}
             selectDay={selectDay} previewId={previewId} setPreviewId={setPreviewId}
             openTraining={openTraining} staff={staff} />}
           {effectiveView === "week" && <section className="calendar calendar-timeline calendar-week">
             <div className="calendar-time-scroll">
-              <div className="calendar-time-grid" style={{"--calendar-day-count": activeDays.length}}>
+              <div className="calendar-time-grid" style={{"--calendar-day-count": activeDays.length, "--calendar-hour-count": hours.length}}>
                 <div className="calendar-time-corner"/>
                 {activeDays.map(day => <div key={day} className={"calendar-time-day " + (day === today() ? "today " : "") + (day === selectedDay ? "selected" : "")}>
                   <button type="button" className="calendar-time-day-select" aria-pressed={day === selectedDay} onClick={() => selectDay(day)}>
@@ -1180,29 +1205,31 @@ function Calendar({trainings, places, refresh, openTraining}) {
                     onClick={() => {selectDay(day);setCreate(true);}}><Plus size={13}/></button>}
                 </div>)}
                 {hours.map(hour => <React.Fragment key={hour}>
-                  <time className="calendar-hour-label">{String(hour).padStart(2, "0")}:00</time>
+                  <time className="calendar-hour-label">{calendarHourLabel(hour)}</time>
                   {activeDays.map(day => <div key={day + "-" + hour} className={"calendar-hour-cell" + (day === selectedDay ? " is-selected" : "")}
                     onClick={event => {if (!event.target.closest("button")) selectDay(day);}}>
                     {eventsAt(day, hour).map(training => renderEvent(training))}
                   </div>)}
                 </React.Fragment>)}
+                <time className="calendar-hour-label calendar-week-end">{calendarHourLabel(lastHour)}</time>
               </div>
             </div>
             <div className="calendar-legend">{Object.entries(kinds).map(([type, label]) => <span key={type}><span className={"event-marker " + type}/>{label}</span>)}</div>
           </section>}
         </div>
-        {events && effectiveView !== "day" && (selectedDay || isMobile) && <section className="calendar-day-agenda" aria-live="polite">
-          <h2>{selectedDay ? new Date(selectedDay + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "long", day: "numeric", month: "long", timeZone: "UTC"}) : "Udalosti"}</h2>
-          {!selectedDay && <Empty>Vyber deň v kalendári na zobrazenie udalostí.</Empty>}
-          {selectedDay && agenda.length === 0 && <Empty>Na tento deň nie sú naplánované žiadne udalosti.</Empty>}
+      </section>
+      {(hasProposals || events) && <aside className={"calendar-side-panel" + (hasProposals && events ? " has-both-sections" : "")}>
+        {hasProposals && <div className="calendar-proposal-panel">
+          <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay}
+            editor={proposalEditor} setEditor={setProposalEditor} mayRead={proposals} mayPropose={mayPropose} />
+        </div>}
+        {events && <section className="calendar-day-agenda" aria-live="polite">
+          <h2>{agendaDay ? new Date(agendaDay + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "long", day: "numeric", month: "long", timeZone: "UTC"}) : "Udalosti"}</h2>
+          {!agendaDay && <Empty>Vyber deň v kalendári na zobrazenie udalostí.</Empty>}
+          {agendaDay && agenda.length === 0 && <Empty>Na tento deň nie sú naplánované žiadne udalosti.</Empty>}
           {agenda.map(training => <TrainingCard key={training.id} training={training} staff={staff}
             canRespond={mayRespond(user, training)} refresh={refresh} open={() => openTraining(training.id)} />)}
         </section>}
-
-      </section>
-      {(proposals || mayPropose) && <aside className="calendar-proposal-panel">
-        <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay}
-          editor={proposalEditor} setEditor={setProposalEditor} mayRead={proposals} mayPropose={mayPropose} />
       </aside>}
     </div>
     {create && <Modal title="Nová udalosť" close={() => setCreate(false)}><TrainingForm initialDay={selectedDay} places={places} done={async () => {setCreate(false); await refresh();}} /></Modal>}
