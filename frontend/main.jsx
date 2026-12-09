@@ -42,6 +42,9 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => (currentValue || today()).slice(0, 7));
   const root = useRef(null);
+  const trigger = useRef(null);
+  const popover = useRef(null);
+  const [popoverPosition, setPopoverPosition] = useState(null);
   const selectedDay = currentValue?.slice(0, 10) || "";
   const selectedTime = currentValue?.slice(11, 16) || "";
   const [year, monthNumber] = month.split("-").map(Number);
@@ -72,25 +75,47 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
   }, []);
   useEffect(() => {
     if (!open) return;
+    const reposition = () => {
+      const anchor = trigger.current?.getBoundingClientRect();
+      const panel = popover.current;
+      if (!anchor || !panel) return;
+      const margin = 12;
+      const gap = 8;
+      const left = Math.max(margin, Math.min(anchor.left, window.innerWidth - panel.offsetWidth - margin));
+      let top = anchor.bottom + gap;
+      if (top + panel.offsetHeight > window.innerHeight - margin) top = anchor.top - panel.offsetHeight - gap;
+      top = Math.max(margin, Math.min(top, window.innerHeight - panel.offsetHeight - margin));
+      setPopoverPosition({left, top});
+    };
     const dismiss = event => {
       if (event.key === "Escape") setOpen(false);
-      if (event.type === "pointerdown" && root.current && !root.current.contains(event.target)) setOpen(false);
+      if (event.type === "pointerdown" &&
+          !root.current?.contains(event.target) && !popover.current?.contains(event.target)) setOpen(false);
     };
+    const frame = requestAnimationFrame(reposition);
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
     document.addEventListener("keydown", dismiss);
     document.addEventListener("pointerdown", dismiss);
     return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition, true);
       document.removeEventListener("keydown", dismiss);
       document.removeEventListener("pointerdown", dismiss);
     };
-  }, [open]);
+  }, [open, month]);
   function togglePicker() {
-    if (!open) setMonth((selectedDay || today()).slice(0, 7));
+    if (!open) {
+      setMonth((selectedDay || today()).slice(0, 7));
+      setPopoverPosition(null);
+    }
     setOpen(value => !value);
   }
   return <>
     <div className="desktop-date-time" ref={root}>
       <input type="hidden" name={desktop ? name : undefined} value={currentValue || ""} />
-      <button type="button" className="desktop-date-time-trigger" aria-haspopup="dialog" aria-expanded={open}
+      <button ref={trigger} type="button" className="desktop-date-time-trigger" aria-haspopup="dialog" aria-expanded={open}
         data-datetime-required={required ? currentValue || "" : undefined}
         onClick={togglePicker}>
         <CalendarDays size={17}/>
@@ -99,7 +124,8 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
         <Clock size={17}/>
         <span>{selectedTime || "––:––"}</span>
       </button>
-      {open && <div className="date-picker-popover" role="dialog" aria-label="Výber dátumu a času">
+      {open && createPortal(<div ref={popover} className="date-picker-popover" role="dialog" aria-label="Výber dátumu a času"
+        style={{left: popoverPosition?.left ?? 0, top: popoverPosition?.top ?? 0, visibility: popoverPosition ? "visible" : "hidden"}}>
         <div className="date-picker-heading">
           <strong>Dátum</strong>
           <div className="date-picker-month-nav">
@@ -128,7 +154,7 @@ function DateTimeField({name, value, defaultValue = "", onChange, required = fal
             </select>
           </div>
         </div>
-      </div>}
+      </div>, document.body)}
     </div>
     <input className="mobile-datetime-input" type="datetime-local" lang="sk-SK" name={desktop ? undefined : name}
       value={currentValue || ""} required={!desktop && required} onChange={event => update(event.target.value)} />
