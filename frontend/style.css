@@ -1263,7 +1263,8 @@ html[data-color-scheme="dark"] .modal::backdrop {background:rgba(0,0,0,.68);back
 .desktop-date-time-trigger > svg {flex:none; color:var(--muted)}
 .desktop-date-time-trigger > span:nth-of-type(1) {flex:1}
 .date-time-trigger-divider {width:1px; align-self:stretch; background:var(--line)}
-.date-picker-time-row input {width:100%; min-width:0; margin:0}
+.date-picker-time-select {display:flex; align-items:center; gap:5px}
+.date-picker-time-select select {width:76px; min-width:0; min-height:40px; margin:0; padding-inline:8px; text-align:center}
 .date-picker-popover {position:absolute; z-index:120; top:calc(100% + 8px); left:0; width:min(340px,calc(100vw - 48px)); padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--ink); box-shadow:0 16px 40px #0004}
 .date-picker-heading {display:grid; gap:12px; margin-bottom:12px}
 .date-picker-heading > strong {font-size:14px}
@@ -1276,7 +1277,7 @@ html[data-color-scheme="dark"] .modal::backdrop {background:rgba(0,0,0,.68);back
 .date-picker-grid > button.today {border-color:var(--accent)}
 .date-picker-grid > button.selected {background:var(--accent); color:#10354b; font-weight:700}
 .date-picker-time-row {display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; padding-top:14px; border-top:1px solid var(--line); font-size:13px; font-weight:600}
-.date-picker-time-row input {max-width:145px}
+.date-picker-time-select select {max-width:76px}
 @media (min-width:1100px) {
   .desktop-date-time {display:block}
   .mobile-datetime-input {display:none!important}
