@@ -637,11 +637,17 @@ function RSVP({training, refresh}) {
 function TrainingCard({training, staff, canRespond = !staff, refresh, open, prominent = false}) {
   return <article className={"card training-card event-" + (training.kind || "training") + " " + (prominent ? "prominent " : "") + (training.cancelled ? "cancelled" : "")}>
     <button className="event-link" onClick={open}>
-      <span className="date-tile"><strong>{formatShortDate(training.starts_at)}</strong></span>
-      <span className="event-text"><span className={"badge event-type " + (training.kind || "training")}>{kinds[training.kind] || "Tréning"}</span><strong>{training.title}</strong>
-        <span className="meta"><Clock size={14} />{clock(training.starts_at)}{training.ends_at && " – " + clock(training.ends_at)}</span>
-        <span className="meta"><MapPin size={14} />{training.location}</span>
-      </span><ChevronRight size={20} />
+      <span className="event-date">
+        <span className="date-tile"><strong>{formatShortDate(training.starts_at)}</strong></span>
+        <span className={"badge event-type " + (training.kind || "training")}>{kinds[training.kind] || "Tréning"}</span>
+      </span>
+      <span className="event-text">
+        <strong>{training.title}</strong>
+        <span className="event-facts">
+          <span className="meta event-time"><Clock size={14} />{clock(training.starts_at)}{training.ends_at && " – " + clock(training.ends_at)}</span>
+          {training.location && <span className="meta"><MapPin size={14} />{training.location}</span>}
+        </span>
+      </span><ChevronRight size={16} />
     </button>
     {training.cancelled ? <p className="notice">Udalosť bola zrušená</p> : <>
       {staff ? <button className="count-strip" onClick={open}>
