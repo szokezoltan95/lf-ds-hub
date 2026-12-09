@@ -478,27 +478,24 @@ function ProposalForm({proposal, initialDay, done}) {
   </Form>;
 }
 
-function TrainingProposals({refresh, openTraining, selectedDay, editor, setEditor}) {
+function TrainingProposals({refresh, openTraining, editor, setEditor, mayRead, mayPropose, selectedDay}) {
   const user = useContext(PermissionContext);
   const can = useRight();
   const [items, setItems] = useState([]);
   const [error, setError] = useState("");
   async function load() {setItems(await api("training-proposals"));}
-  useEffect(() => {load().catch(problem => setError(problem.message));}, []);
+  useEffect(() => {
+    if (mayRead) load().catch(problem => setError(problem.message));
+  }, [mayRead]);
   async function decide(proposal, action, option_id) {
     const result = await api("training-proposals/" + proposal.id + "/decision", "POST", {action, option_id, version: proposal.version});
     await load();
     if (result.training_id) {await refresh();openTraining(result.training_id);}
   }
-  const visibleItems = selectedDay ? items.filter(proposal => proposal.options.some(option => dayKey(option.starts_at) === selectedDay)) : items;
-  return <section className="training-proposals">
-    {editor && <Modal title={editor.id ? "Upraviť návrh" : "Nový návrh tréningu"} close={() => setEditor(null)}>
-      <ProposalForm key={editor.id || selectedDay || "new"} proposal={editor.id ? editor : null} initialDay={selectedDay}
-        done={async () => {await load();setEditor(null);}} />
-    </Modal>}
-    {error && <p className="error" role="alert">{error}</p>}
-    {visibleItems.length === 0 && <Empty>{selectedDay ? "Na tento dátum zatiaľ nie sú návrhy tréningov." : "Zatiaľ nie sú žiadne návrhy tréningov."}</Empty>}
-    {visibleItems.map(proposal => <article className="card" key={proposal.id}>
+  const own = items.filter(proposal => proposal.created_by === user.id);
+  const others = items.filter(proposal => proposal.created_by !== user.id);
+  function renderProposal(proposal) {
+    return <article className="card" key={proposal.id}>
       <h2>{proposal.title}</h2><p>{proposal.location} · {proposalStatus[proposal.status]}</p>
       {proposal.author && <span className="meta">{proposal.author}</span>}
       {proposal.instructions && <p>{proposal.instructions}</p>}
@@ -524,7 +521,30 @@ function TrainingProposals({refresh, openTraining, selectedDay, editor, setEdito
         {["open", "closed"].includes(proposal.status) && can("calendar.proposals.reject") && <Action run={() => decide(proposal, "reject")}>Zamietnuť návrh</Action>}
         {proposal.training_id && can("calendar.events.read") && <button onClick={() => openTraining(proposal.training_id)}>Otvoriť tréning</button>}
       </div>
-    </article>)}
+    </article>;
+  }
+  return <section className="training-proposals">
+    <header className="calendar-proposal-heading">
+      <h2>Návrhy tréningov</h2>
+      {mayPropose && <button type="button" className="calendar-propose-button" onClick={() => setEditor({initialDay: selectedDay})}>
+        <Plus size={15}/>Navrhnúť tréning
+      </button>}
+    </header>
+    {editor && <Modal title={editor.id ? "Upraviť návrh" : "Nový návrh tréningu"} close={() => setEditor(null)}>
+      <ProposalForm key={editor.id || "new"} proposal={editor.id ? editor : null} initialDay={editor.initialDay}
+        done={async () => {if (mayRead) await load(); setEditor(null);}} />
+    </Modal>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {mayRead && <>
+      <section className="calendar-proposal-group">
+        <h3>Moje návrhy</h3>
+        {own.length ? own.map(renderProposal) : <p className="muted">Zatiaľ nemáš žiadne návrhy tréningov.</p>}
+      </section>
+      <section className="calendar-proposal-group">
+        <h3>Návrhy ostatných účastníkov</h3>
+        {others.length ? others.map(renderProposal) : <p className="muted">Ostatní účastníci zatiaľ nepridali žiadne návrhy.</p>}
+      </section>
+    </>}
   </section>;
 }
 
@@ -1082,7 +1102,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
   if (!events && !proposals && !mayCreateEvent && !mayPropose) return <Empty>Nemáš prístup k udalostiam.</Empty>;
   return <>
 
-    <div className={"calendar-month-layout " + (proposals && effectiveView !== "day" ? "has-proposals" : "")}>
+    <div className={"calendar-month-layout " + ((proposals || mayPropose) ? "has-proposals" : "")}>
       <section className="calendar-column">
         <div className="card calendar-frame">
           <header className="calendar-toolbar">
@@ -1181,8 +1201,8 @@ function Calendar({trainings, places, refresh, openTraining}) {
 
       </section>
       {(proposals || mayPropose) && <aside className="calendar-proposal-panel">
-        {mayPropose && <button className="primary calendar-propose-button" disabled={!selectedDay} onClick={() => setProposalEditor({})}><Plus size={17}/>Navrhnúť tréning{selectedDay ? " na " + formatShortDate(selectedDay) : ""}</button>}
-        {proposals && <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay} editor={proposalEditor} setEditor={setProposalEditor} />}
+        <TrainingProposals refresh={refresh} openTraining={openTraining} selectedDay={selectedDay}
+          editor={proposalEditor} setEditor={setProposalEditor} mayRead={proposals} mayPropose={mayPropose} />
       </aside>}
     </div>
     {create && <Modal title="Nová udalosť" close={() => setCreate(false)}><TrainingForm initialDay={selectedDay} places={places} done={async () => {setCreate(false); await refresh();}} /></Modal>}

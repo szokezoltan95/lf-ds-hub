@@ -629,3 +629,18 @@ Object.assign(ukrainianExtra, {
   "Otvoriť detail": "Відкрити деталі події",
   "Vyber udalosť na časovej osi.": "Виберіть подію на часовій шкалі."
 });
+
+Object.assign(englishExtra, {
+  "Návrhy tréningov": "Training proposals",
+  "Moje návrhy": "My proposals",
+  "Návrhy ostatných účastníkov": "Other participants’ proposals",
+  "Zatiaľ nemáš žiadne návrhy tréningov.": "You haven’t submitted any training proposals yet.",
+  "Ostatní účastníci zatiaľ nepridali žiadne návrhy.": "No other participants have submitted proposals yet."
+});
+Object.assign(ukrainianExtra, {
+  "Návrhy tréningov": "Пропозиції тренувань",
+  "Moje návrhy": "Мої пропозиції",
+  "Návrhy ostatných účastníkov": "Пропозиції інших учасників",
+  "Zatiaľ nemáš žiadne návrhy tréningov.": "Ви ще не подали жодної пропозиції тренування.",
+  "Ostatní účastníci zatiaľ nepridali žiadne návrhy.": "Інші учасники ще не подали пропозицій."
+});

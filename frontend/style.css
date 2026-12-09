@@ -1420,7 +1420,13 @@ html[data-color-scheme="dark"] .modal::backdrop {background:rgba(0,0,0,.68);back
 .calendar-search-row {padding:8px 16px; border-bottom:1px solid var(--line)}
 .calendar-search-row input {width:min(100%, 300px); min-height:34px; padding:6px 10px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink)}
 .calendar-proposal-panel {display:grid; gap:12px}
-.calendar-propose-button {width:100%; justify-content:center}
+.calendar-proposal-heading {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px}
+.calendar-proposal-heading h2,.calendar-proposal-group h3,.calendar-proposal-group > p {margin:0}
+.calendar-proposal-heading h2 {font-size:16px}
+.calendar-proposal-heading .calendar-propose-button {min-height:34px; padding:4px 8px; font-size:12px}
+.calendar-proposal-group {display:grid; gap:8px}
+.calendar-proposal-group h3 {font-size:14px}
+.calendar-proposal-group > p {font-size:13px}
 @media (min-width:1100px) {
   .calendar-month-layout.has-proposals {grid-template-columns:minmax(0,1.8fr) minmax(300px,.8fr)}
   .calendar-frame .calendar-month-grid .weekday {padding-block:7px}
@@ -1438,7 +1444,6 @@ html[data-color-scheme="dark"] .modal::backdrop {background:rgba(0,0,0,.68);back
   .calendar-search-wrap {display:none}
   .calendar-toolbar button {min-height:40px}
   .calendar-proposal-panel {margin-top:4px}
-  .calendar-propose-button {width:auto; justify-self:start}
 }
 @media (max-width:390px) {
   .calendar-header-controls {flex-wrap:wrap}
@@ -1511,7 +1516,7 @@ html[data-color-scheme="dark"] .modal::backdrop {background:rgba(0,0,0,.68);back
 .calendar-week .calendar-hour-cell {cursor:pointer}
 .calendar-week .calendar-hour-cell.is-selected,
 .calendar-week .calendar-hour-cell:hover {background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
-.calendar-day-view {display:grid; grid-template-columns:minmax(0,1fr) minmax(240px,27%); height:clamp(420px,67dvh,780px)}
+.calendar-day-view {display:grid; grid-template-columns:minmax(0,1fr) minmax(240px,35%); height:clamp(420px,67dvh,780px)}
 .calendar-day-scroll,.calendar-day-sidebar {min-width:0; min-height:0; overflow:auto}
 .calendar-day-track {position:relative; --day-axis-width:60px}
 .calendar-day-hour {display:grid; grid-template-columns:var(--day-axis-width) minmax(0,1fr); height:84px}
