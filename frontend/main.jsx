@@ -634,7 +634,7 @@ function RSVP({training, refresh}) {
   </div>;
 }
 
-function TrainingCard({training, staff, canRespond = !staff, refresh, open, prominent = false}) {
+function TrainingCard({training, staff, canRespond = !staff, refresh, open, openRsvp, prominent = false}) {
   return <article className={"card training-card event-" + (training.kind || "training") + " " + (prominent ? "prominent " : "") + (training.cancelled ? "cancelled" : "")}>
     <button className="event-link" onClick={open}>
       <span className="event-date">
@@ -650,7 +650,7 @@ function TrainingCard({training, staff, canRespond = !staff, refresh, open, prom
       </span><ChevronRight size={16} />
     </button>
     {training.cancelled ? <p className="notice">Udalosť bola zrušená</p> : <>
-      {staff ? <button className="count-strip" onClick={open}>
+      {staff ? <button className="count-strip" onClick={openRsvp}>
         <span><i className="dot yes" />{training.counts?.yes || 0} {training.schedule_revision > 0 ? "pôvodne prídu" : "prídu"}</span>
         {training.schedule_revision > 0
           ? <span><i className="dot pending" />{training.counts?.change_yes || 0} <span>prídu po zmene</span> · {training.counts?.change_pending || 0} <span>bez potvrdenia zmeny</span></span>
@@ -772,14 +772,15 @@ function TrainingHistory({history}) {
   </li>)}</ol>;
 }
 
-function TrainingDetail({training, canRespond, places, close, refresh}) {
+function TrainingDetail({training, canRespond, places, close, refresh, initialTab = "info"}) {
   const can = useRight();
   const roster = can("calendar.rsvp.roster");
+  const showRsvp = roster || can("calendar.rsvp.summary");
   const readAttendance = ["read", "write", "bulk"].some(key => can("attendance.records." + key));
   const closed = new Date(training.ends_at || new Date(Date.parse(training.starts_at) + 10800000)) <= new Date();
   const writable = past(training) && !training.cancelled && (!closed || can("attendance.records.correct"));
   const workspace = ["read","edit","team_read","team_edit","private_read","private_edit","feedback_own","feedback_all","publish"].some(key => can("calendar.workspace." + key));
-  const [tab, setTab] = useState("info");
+  const [tab, setTab] = useState(initialTab === "rsvp" && showRsvp ? "rsvp" : "info");
   const [rows, setRows] = useState([]);
   const [selected, setSelected] = useState([]);
   const [filter, setFilter] = useState("all");
@@ -812,7 +813,7 @@ function TrainingDetail({training, canRespond, places, close, refresh}) {
   return <Modal title={training.title} close={close}>
     {edit ? <TrainingForm training={training} places={places} done={async () => {setEdit(false); await refresh();}} /> : <>
       <div className="tabs training-tabs" role="tablist" aria-label="Detail udalosti">
-        {[["info", "Informácie"], ...(workspace ? [["workout", "Tréning"]] : []), ...(roster ? [["rsvp", "Účasť"]] : []), ...(readAttendance ? [["attendance", "Dochádzka"]] : []), ...(can("calendar.events.history") ? [["history", "História zmien"]] : [])].map(([value, text]) =>
+        {[["info", "Informácie"], ...(workspace ? [["workout", "Tréning"]] : []), ...(showRsvp ? [["rsvp", "Účasť"]] : []), ...(readAttendance ? [["attendance", "Dochádzka"]] : []), ...(can("calendar.events.history") ? [["history", "História zmien"]] : [])].map(([value, text]) =>
           <button role="tab" aria-selected={tab === value} key={value} onClick={() => setTab(value)}>{text}</button>)}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -834,7 +835,14 @@ function TrainingDetail({training, canRespond, places, close, refresh}) {
           if (!window.confirm(localizeText("Natrvalo vymazať túto udalosť aj jej prihlášky, dochádzku a súvisiace automatické oznamy? Bez odoslania upozornenia. Táto akcia sa nedá vrátiť.", activeLanguage))) return;
           await api("trainings/" + training.id, "DELETE"); close(); await refresh();
         }}>Vymazať bez upozornenia</Action></div>}
-      </> : <>
+      </> : tab === "rsvp" && !roster ? (
+        <div className="dashboard-counts">
+          <span><i className="dot yes"/>{(revision ? training.counts?.change_yes : training.counts?.yes) || 0} prídu</span>
+          {!revision && <span><i className="dot pending"/>{training.counts?.maybe || 0} nevedia</span>}
+          {!revision && <span><i className="dot no"/>{training.counts?.no || 0} neprídu</span>}
+          <span><i className="dot pending"/>{(revision ? training.counts?.change_pending : training.counts?.unanswered) || 0} bez odpovede</span>
+        </div>
+      ) : <>
         {tab === "rsvp" && <>
           {training.schedule_revision > 0 && <label className="rsvp-revision-filter">Odpovede pre
             <select value={selectedRevision ?? ""} onChange={event => setSelectedRevision(event.target.value === "" ? null : Number(event.target.value))}>
@@ -1234,7 +1242,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
           {!agendaDay && <Empty>Vyber deň v kalendári na zobrazenie udalostí.</Empty>}
           {agendaDay && agenda.length === 0 && <Empty>Na tento deň nie sú naplánované žiadne udalosti.</Empty>}
           {agenda.map(training => <TrainingCard key={training.id} training={training} staff={staff}
-            canRespond={mayRespond(user, training)} refresh={refresh} open={() => openTraining(training.id)} />)}
+            canRespond={mayRespond(user, training)} refresh={refresh} open={() => openTraining(training.id)} openRsvp={() => openTraining(training.id, "rsvp")} />)}
         </section>}
       </aside>}
     </div>
@@ -3163,7 +3171,7 @@ function Home({user, trainings, announcements, conversations, refresh, navigate,
     if (key === "event") {
       const event = next[0];
       return <article className="dashboard-widget" key={key}><div className="dashboard-widget-title"><CalendarDays size={18}/><h3>Najbližšia udalosť</h3></div>
-        {event ? <TrainingCard training={event} staff={staff} canRespond={mayRespond(user, event)} refresh={refresh} open={() => openTraining(event.id)} prominent /> : <p className="muted">Zatiaľ nie je naplánovaná žiadna udalosť.</p>}
+        {event ? <TrainingCard training={event} staff={staff} canRespond={mayRespond(user, event)} refresh={refresh} open={() => openTraining(event.id)} openRsvp={() => openTraining(event.id, "rsvp")} prominent /> : <p className="muted">Zatiaľ nie je naplánovaná žiadna udalosť.</p>}
         <div className="dashboard-widget-actions">{makeAction("Otvoriť kalendár",()=>navigate("calendar"))}{maySchedule(user)&&makeAction("Naplánovať udalosť",plan,Plus)}</div>
       </article>;
     }
@@ -3196,7 +3204,7 @@ function Home({user, trainings, announcements, conversations, refresh, navigate,
       const event=next[0], counts=event?.counts||{};
       return <article className="dashboard-widget" key={key}><div className="dashboard-widget-title"><Users size={18}/><h3>Potvrdenia účasti</h3></div>
         {event ? <><strong>{event.title}</strong><div className="dashboard-counts"><span><i className="dot yes"/>{counts.yes||0} prídu</span><span><i className="dot pending"/>{counts.maybe||0} nevedia</span><span><i className="dot no"/>{counts.no||0} neprídu</span><span><i className="dot pending"/>{event.schedule_revision?(counts.change_pending||0): (counts.unanswered||0)} bez odpovede</span></div></>:<p className="muted">Nie je naplánovaná ďalšia udalosť.</p>}
-        {event&&makeAction("Otvoriť účastníkov",()=>openTraining(event.id),Users)}</article>;
+        {event&&makeAction("Otvoriť účastníkov",()=>openTraining(event.id, "rsvp"),Users)}</article>;
     }
     if (key === "announcements") return <article className="dashboard-widget" key={key}><div className="dashboard-widget-title"><Megaphone size={18}/><h3>Aktuálne oznámenie</h3></div>
       {notice ? <button className="dashboard-notice" onClick={() => navigate("announcements")}><strong>{notice.title}</strong><span>{notice.body}</span><small>{notice.pinned ? "Pripnuté oznámenie" : "Otvoriť oznamy"} <ArrowUpRight size={14}/></small></button> : <p className="muted">Momentálne nie sú zverejnené žiadne oznamy.</p>}
@@ -3313,7 +3321,13 @@ function App() {
   const data = snapshot && snapshot.owner === user ? snapshot.data : empty;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [trainingId, setTrainingId] = useState(() => Number(hash().get("event")) || null);
+  const [trainingDialog, setTrainingDialog] = useState(() => {
+    const id = Number(hash().get("event"));
+    return id ? {id, tab: "info"} : null;
+  });
+  function openTraining(id, tab = "info") {
+    setTrainingDialog(id ? {id, tab} : null);
+  }
   const [activeBattery, setActiveBattery] = useState(() => hash().get("battery"));
   const [contact, setContact] = useState(() => Number(hash().get("contact")) || null);
   const [createTraining, setCreateTraining] = useState(false);
@@ -3435,19 +3449,19 @@ function App() {
     const target = new URL(location.href);
     target.hash = "page=" + next;
     if (menu) history.replaceState({}, "", target); else if (next !== page) history.pushState({}, "", target);
-    setMenu(false); setNotifications(false); setTrainingId(null); setPage(next); setActiveBattery(null);
+    setMenu(false); setNotifications(false); setTrainingDialog(null); setPage(next); setActiveBattery(null);
     if (next !== "messages") setContact(null);
     contentRef.current?.scrollTo({top: 0, left: 0});
     window.scrollTo({top: 0});
   }
-  function openScanner(event=null) {setScanEvent(event);setScanSession(value=>value+1);setTrainingId(null);navigate("scanner");}
+  function openScanner(event=null) {setScanEvent(event);setScanSession(value=>value+1);setTrainingDialog(null);navigate("scanner");}
   function openMenu() {history.pushState({drawer: true}, "", location.href); setMenu(true);}
   function closeMenu() {if (history.state?.drawer) history.back(); else setMenu(false);}
   function messageMember(id) {setContact(id); navigate("messages");}
   async function logout() {
     await disablePush().catch(()=>{});
     await api("logout", "POST"); session.current = null; setSnapshot(null); setUser(null);
-    setTrainingId(null); setMenu(false); setNotifications(false); setCreateTraining(false); setContact(null); history.replaceState({}, "", base);
+    setTrainingDialog(null); setMenu(false); setNotifications(false); setCreateTraining(false); setContact(null); history.replaceState({}, "", base);
     setPage("home");
     setInstallHelp(false); setInstallPopup(false); setInstallHidden(false);setCardMember(null);setScanEvent(null);
     loginPromotionShown.current = null;
@@ -3460,7 +3474,7 @@ function App() {
       setMenu(Boolean(history.state?.drawer));
       setActiveBattery(hash().get("battery"));
       setPage(hash().has("battery") ? "equipment" : hash().get("page")==="lineups" ? "team" : hash().get("page") || "home");
-      setTrainingId(Number(hash().get("event")) || null); setContact(Number(hash().get("contact")) || null);
+      openTraining(Number(hash().get("event")) || null); setContact(Number(hash().get("contact")) || null);
     };
     addEventListener("popstate", onNavigation); addEventListener("hashchange", onNavigation);
     return () => {removeEventListener("popstate", onNavigation); removeEventListener("hashchange", onNavigation);};
@@ -3486,7 +3500,7 @@ function App() {
   }, [user?.id, user?.pwa_show_popup, loading, installation.installed]);
   const unread = data.conversations.reduce((sum, row) => sum + row.unread, 0);
   const unreadNotices = data.announcements.filter(item => !item.is_read).length;
-  const training = data.trainings.find(t => t.id === trainingId);
+  const training = data.trainings.find(t => t.id === trainingDialog?.id);
   const menuContent = <><nav aria-label="Hlavná navigácia">{visibleNavigation.map(([key, label, Icon]) =>
     <button key={key} className={currentPage === key ? "active" : ""} aria-current={currentPage === key ? "page" : undefined} onClick={() => navigate(key)}>
       <Icon size={20} /><span>{label}</span>{key === "messages" && unread > 0 && <span className="counter">{unread}</span>}{key==="members"&&roleRequestCount>0&&<span className="counter" aria-label={roleRequestCount+" čakajúcich žiadostí o roly"}>{roleRequestCount}</span>}
@@ -3527,11 +3541,11 @@ function App() {
               <button className="icon-button" aria-label="Skryť kartu teraz" onClick={() => setInstallHidden(true)}><X size={18} /></button>
               <Action className="text-button install-opt-out" run={stopInstallPromotions}>Už nezobrazovať</Action>
             </div>}
-            <Home user={user} {...data} refresh={refresh} navigate={navigate} openTraining={setTrainingId}
+            <Home user={user} {...data} refresh={refresh} navigate={navigate} openTraining={openTraining}
               openScanner={openScanner} openCard={() => setCardMember({self:true})} plan={() => setCreateTraining(true)} roleRequestCount={roleRequestCount} unreadNotices={unreadNotices} />
           </>}
           {currentPage === "calendar" && <Calendar trainings={data.trainings}
-            places={data.places} refresh={refresh} openTraining={setTrainingId} />}
+            places={data.places} refresh={refresh} openTraining={openTraining} />}
           {currentPage === "scanner" && <ClubScanner key={user.id+":"+(scanEvent?.id || "general")+":"+scanSession} user={user} initialEvent={scanEvent} refresh={refresh} />}
           {currentPage === "attendance" && hasRight(user,"attendance.records.read") && <AttendanceOverview openScanner={hasRight(user,"scanner.open") && hasRight(user,"attendance.records.scan") ? openScanner : undefined} />}
           {currentPage === "attendance" && !hasRight(user,"attendance.records.read") && hasRight(user,"attendance.records.own") && <OwnAttendance />}
@@ -3575,8 +3589,8 @@ function App() {
         <p>Ak túto možnosť prehliadač ponúka, potvrď inštaláciu DroneSoccer LF.</p></>}
     </Modal>}
     {user && cardMember && <MemberQr key={cardMember.self ? "self" : cardMember.id} member={cardMember} close={()=>setCardMember(null)} />}
-    {user && training && <TrainingDetail key={training.id} training={training} canRespond={mayRespond(user,training)}
-      places={data.places} refresh={refresh} openScanner={openScanner} close={() => setTrainingId(null)} />}
+    {user && training && <TrainingDetail key={training.id + ":" + trainingDialog.tab} initialTab={trainingDialog.tab} training={training} canRespond={mayRespond(user,training)}
+      places={data.places} refresh={refresh} openScanner={openScanner} close={() => setTrainingDialog(null)} />}
     {maySchedule(user) && createTraining && <Modal title="Nová udalosť" close={() => setCreateTraining(false)}><TrainingForm places={data.places} done={async () => {setCreateTraining(false); await refresh();}} /></Modal>}
     {user && notifications && <Modal title="Oznámenia" close={() => setNotifications(false)}>
       {hasRight(user, "messages.chat.read") && <button className="card quick-link" onClick={() => navigate("messages")}><MessageCircle /><span className="grow"><strong>Správy</strong><span className="meta">{unread ? unread + " neprečítaných" : "Všetko máš prečítané"}</span></span><ChevronRight /></button>}
