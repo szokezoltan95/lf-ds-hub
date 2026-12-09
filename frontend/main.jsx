@@ -869,6 +869,123 @@ function isoWeekNumber(key) {
   return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
 }
 
+function calendarDayBlocks(day, events) {
+  function minuteOfDay(value) {
+    const local = clubLocal(value);
+    const dateKey = local.slice(0, 10);
+    if (dateKey < day) return 0;
+    if (dateKey > day) return 1440;
+    return Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
+  }
+  const blocks = events.map(event => {
+    const start = minuteOfDay(event.starts_at);
+    const end = event.ends_at ? minuteOfDay(event.ends_at) : start + 60;
+    return {event, start, end};
+  }).filter(({event, end}) => end > 0 || dayKey(event.starts_at) === day)
+    .map(block => ({...block, end: Math.min(1440, Math.max(block.start + 24, block.end))}))
+    .sort((a, b) => a.start - b.start);
+  let group = [];
+  let laneEnds = [];
+  let groupEnd = 0;
+  function finishGroup() {
+    group.forEach(block => {block.lanes = laneEnds.length;});
+    group = [];
+    laneEnds = [];
+  }
+  for (const block of blocks) {
+    if (block.start >= groupEnd) finishGroup();
+    const available = laneEnds.findIndex(end => end <= block.start);
+    block.lane = available < 0 ? laneEnds.length : available;
+    laneEnds[block.lane] = block.end;
+    groupEnd = Math.max(groupEnd, block.end);
+    group.push(block);
+  }
+  finishGroup();
+  return blocks;
+}
+
+function CalendarDayView({day, monthStart, monthPadding, monthDays, items, hasEvents, selectDay, previewId, setPreviewId, openTraining, staff}) {
+  const scroll = useRef(null);
+  const blocks = calendarDayBlocks(day, items);
+  const preview = blocks.find(block => block.event.id === previewId)?.event;
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const initialHour = Math.min(6, Math.floor((blocks[0]?.start ?? 360) / 60));
+  useEffect(() => {
+    const area = scroll.current;
+    const track = area?.firstElementChild;
+    if (track) area.scrollTop = track.offsetHeight * initialHour / 24;
+  }, [day, initialHour]);
+  const month = monthStart.toISOString().slice(0, 7);
+  const [year, monthNumber] = month.split("-").map(Number);
+  const localNow = clubLocal(now);
+  const nowMinute = Number(localNow.slice(11, 13)) * 60 + Number(localNow.slice(14, 16));
+  const dateLabel = value => new Date(value + "T00:00:00Z").toLocaleDateString(uiLocale(), {
+    weekday:"long", day:"numeric", month:"long", timeZone:"UTC"
+  });
+  function moveMonth(amount) {
+    const last = new Date(Date.UTC(year, monthNumber + amount, 0)).getUTCDate();
+    const date = Math.min(Number(day.slice(8, 10)), last);
+    selectDay(new Date(Date.UTC(year, monthNumber - 1 + amount, date)).toISOString().slice(0, 10));
+  }
+  return <section className="calendar-day-view">
+    <div className="calendar-day-scroll" ref={scroll}>
+      <div className="calendar-day-track">
+        {Array.from({length:24}, (_, hour) => <div className="calendar-day-hour" key={hour}>
+          <time>{String(hour).padStart(2, "0")}:00</time><span/>
+        </div>)}
+        <div className="calendar-day-blocks">
+          {blocks.map(({event, start, end, lane, lanes}) => <button type="button" key={event.id}
+            className={"calendar-event-chip calendar-day-event " + (event.kind || "training")}
+            aria-pressed={previewId === event.id} onClick={() => setPreviewId(event.id)}
+            style={{top:start / 14.4 + "%", height:(end - start) / 14.4 + "%", left:lane / lanes * 100 + "%", width:100 / lanes + "%"}}>
+            <strong>{event.title}</strong>
+            <time>{clock(event.starts_at)}{event.ends_at && " – " + clock(event.ends_at)}</time>
+          </button>)}
+          {localNow.slice(0, 10) === day && <div className="calendar-now-line" aria-hidden="true" style={{top:nowMinute / 14.4 + "%"}}/>}
+        </div>
+      </div>
+    </div>
+    <aside className="calendar-day-sidebar">
+      <div className="calendar-mini">
+        <div className="calendar-mini-heading">
+          <button type="button" className="icon-button" aria-label="Predchádzajúci mesiac" onClick={() => moveMonth(-1)}><ChevronLeft size={16}/></button>
+          <strong>{monthStart.toLocaleDateString(uiLocale(), {month:"long", year:"numeric", timeZone:"UTC"})}</strong>
+          <button type="button" className="icon-button" aria-label="Nasledujúci mesiac" onClick={() => moveMonth(1)}><ChevronRight size={16}/></button>
+        </div>
+        <div className="calendar-mini-grid">
+          {["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map(label => <span className="weekday" key={label}>{label}</span>)}
+          {Array.from({length:monthPadding}, (_, index) => <span key={"pad" + index}/>)}
+          {Array.from({length:monthDays}, (_, index) => {
+            const key = month + "-" + String(index + 1).padStart(2, "0");
+            return <button type="button" key={key} aria-label={dateLabel(key)} aria-current={key === today() ? "date" : undefined}
+              aria-pressed={key === day} className={hasEvents(key) ? "has-events" : ""} onClick={() => selectDay(key)}>{index + 1}</button>;
+          })}
+        </div>
+      </div>
+      <div className="calendar-day-preview" aria-live="polite">
+        {preview ? <>
+          <span className={"badge event-type " + (preview.kind || "training")}>{kinds[preview.kind] || "Tréning"}</span>
+          <h2>{preview.title}</h2>
+          <div className="detail-facts">
+            <p><CalendarDays size={16}/>{dateLabel(dayKey(preview.starts_at))}</p>
+            <p><Clock size={16}/>{clock(preview.starts_at)}{preview.ends_at && " – " + clock(preview.ends_at)}</p>
+            {preview.location && <p><MapPin size={16}/>{preview.location}</p>}
+          </div>
+          {staff && <p className="meta">{preview.counts?.yes || 0} <span>prídu</span> · {preview.counts?.unanswered || 0} <span>bez odpovede</span></p>}
+          {preview.instructions && <p className="body">{preview.instructions}</p>}
+          <button type="button" onClick={() => openTraining(preview.id)}><ArrowUpRight size={16}/>Otvoriť detail</button>
+        </> : blocks.length > 0
+          ? <p className="muted">Vyber udalosť na časovej osi.</p>
+          : <p className="muted">Na tento deň nie sú naplánované žiadne udalosti.</p>}
+      </div>
+    </aside>
+  </section>;
+}
+
 function Calendar({trainings, places, refresh, openTraining}) {
   const user = useContext(PermissionContext);
   const can = useRight();
@@ -880,6 +997,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [selectedDay, setSelectedDay] = useState(null);
   const [view, setView] = useState("month");
+  const [previewId, setPreviewId] = useState(null);
   const [create, setCreate] = useState(false);
   const [proposalEditor, setProposalEditor] = useState(null);
   const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 1099px)").matches);
@@ -912,13 +1030,18 @@ function Calendar({trainings, places, refresh, openTraining}) {
     : effectiveView === "week"
       ? formatShortDate(weekDays[0]) + " – " + formatShortDate(weekDays[6])
       : new Date(anchorDay + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
-  const eventDays = key => trainings.filter(training => {
+  const scheduledOn = key => trainings.filter(training => {
     if (training.cancelled) return false;
     const first = dayKey(training.starts_at);
     const last = dayKey(training.ends_at || training.starts_at);
     return first <= key && last >= key;
-  }).filter(training => isMobile || !searchQuery.trim() || training.title.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase())).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  }).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const eventDays = key => scheduledOn(key).filter(training =>
+    isMobile || !query || training.title.toLocaleLowerCase().includes(query));
+  const agenda = events && selectedDay && effectiveView !== "day" ? scheduledOn(selectedDay) : [];
   function selectDay(key) {
+    setPreviewId(null);
     setSelectedDay(key);
     setMonth(key.slice(0, 7));
   }
@@ -934,12 +1057,11 @@ function Calendar({trainings, places, refresh, openTraining}) {
       return;
     }
     const next = shiftDay(anchorDay, amount * (effectiveView === "week" ? 7 : 1));
-    setSelectedDay(next);
-    setMonth(next.slice(0, 7));
+    selectDay(next);
   }
   function changeView(next) {
     setView(next);
-    if (next !== "month" && !selectedDay) setSelectedDay(today());
+    if (next !== "month" && !selectedDay) selectDay(today().startsWith(month) ? today() : month + "-01");
   }
   function openEvent(training) {
     openTraining(training.id);
@@ -960,7 +1082,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
   if (!events && !proposals && !mayCreateEvent && !mayPropose) return <Empty>Nemáš prístup k udalostiam.</Empty>;
   return <>
 
-    <div className={"calendar-month-layout " + (proposals ? "has-proposals" : "")}>
+    <div className={"calendar-month-layout " + (proposals && effectiveView !== "day" ? "has-proposals" : "")}>
       <section className="calendar-column">
         <div className="card calendar-frame">
           <header className="calendar-toolbar">
@@ -977,7 +1099,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
               </div>}
               <div className="calendar-header-nav">
                 <button type="button" className="icon-button" aria-label="Predchádzajúce obdobie" onClick={() => movePeriod(-1)}><ChevronLeft size={18}/></button>
-                <button type="button" className="calendar-today-button" onClick={() => {setSelectedDay(today());setMonth(today().slice(0, 7));}}>Dnes</button>
+                <button type="button" className="calendar-today-button" onClick={() => selectDay(today())}>Dnes</button>
                 <button type="button" className="icon-button" aria-label="Nasledujúce obdobie" onClick={() => movePeriod(1)}><ChevronRight size={18}/></button>
               </div>
               {!isMobile && <select className="calendar-view-select" aria-label="Rozloženie kalendára" value={view} onChange={event => changeView(event.target.value)}>
@@ -1020,20 +1142,12 @@ function Calendar({trainings, places, refresh, openTraining}) {
             </div>
             <div className="calendar-legend">{Object.entries(kinds).map(([type, label]) => <span key={type}><span className={"event-marker " + type}/>{label}</span>)}</div>
           </section>}
-          {effectiveView !== "month" && <section className={"calendar calendar-timeline calendar-" + effectiveView}>
-            <div className="calendar-mobile-days" role="group" aria-label="Vybrať deň v týždni">
-              {activeDays.map(day => {
-                const dayItems = events ? eventDays(day) : [];
-                const types = [...new Set(dayItems.map(training => training.kind || "training"))];
-                return <button type="button" key={day} aria-pressed={day === selectedDay}
-                  className={(day === today() ? "today " : "") + (day === selectedDay ? "selected" : "")}
-                  onClick={() => selectDay(day)}>
-                  <span>{new Date(day + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "short", timeZone: "UTC"})}</span>
-                  <strong>{new Date(day + "T00:00:00Z").getUTCDate()}</strong>
-                  <span className="calendar-mobile-day-dots">{types.map(type => <i className={type} key={type}/>)}</span>
-                </button>;
-              })}
-            </div>
+          {effectiveView === "day" && <CalendarDayView
+            day={anchorDay} monthStart={monthStart} monthPadding={monthPadding} monthDays={monthDays}
+            items={events ? eventDays(anchorDay) : []} hasEvents={key => events && scheduledOn(key).length > 0}
+            selectDay={selectDay} previewId={previewId} setPreviewId={setPreviewId}
+            openTraining={openTraining} staff={staff} />}
+          {effectiveView === "week" && <section className="calendar calendar-timeline calendar-week">
             <div className="calendar-time-scroll">
               <div className="calendar-time-grid" style={{"--calendar-day-count": activeDays.length}}>
                 <div className="calendar-time-corner"/>
@@ -1047,7 +1161,8 @@ function Calendar({trainings, places, refresh, openTraining}) {
                 </div>)}
                 {hours.map(hour => <React.Fragment key={hour}>
                   <time className="calendar-hour-label">{String(hour).padStart(2, "0")}:00</time>
-                  {activeDays.map(day => <div key={day + "-" + hour} className="calendar-hour-cell">
+                  {activeDays.map(day => <div key={day + "-" + hour} className={"calendar-hour-cell" + (day === selectedDay ? " is-selected" : "")}
+                    onClick={event => {if (!event.target.closest("button")) selectDay(day);}}>
                     {eventsAt(day, hour).map(training => renderEvent(training))}
                   </div>)}
                 </React.Fragment>)}
@@ -1056,11 +1171,11 @@ function Calendar({trainings, places, refresh, openTraining}) {
             <div className="calendar-legend">{Object.entries(kinds).map(([type, label]) => <span key={type}><span className={"event-marker " + type}/>{label}</span>)}</div>
           </section>}
         </div>
-        {events && <section className="calendar-mobile-agenda" aria-live="polite">
+        {events && effectiveView !== "day" && (selectedDay || isMobile) && <section className="calendar-day-agenda" aria-live="polite">
           <h2>{selectedDay ? new Date(selectedDay + "T00:00:00Z").toLocaleDateString(uiLocale(), {weekday: "long", day: "numeric", month: "long", timeZone: "UTC"}) : "Udalosti"}</h2>
           {!selectedDay && <Empty>Vyber deň v kalendári na zobrazenie udalostí.</Empty>}
-          {selectedDay && eventDays(selectedDay).length === 0 && <Empty>Na tento deň nie sú naplánované žiadne udalosti.</Empty>}
-          {selectedDay && eventDays(selectedDay).map(training => <TrainingCard key={training.id} training={training} staff={staff}
+          {selectedDay && agenda.length === 0 && <Empty>Na tento deň nie sú naplánované žiadne udalosti.</Empty>}
+          {agenda.map(training => <TrainingCard key={training.id} training={training} staff={staff}
             canRespond={mayRespond(user, training)} refresh={refresh} open={() => openTraining(training.id)} />)}
         </section>}
 

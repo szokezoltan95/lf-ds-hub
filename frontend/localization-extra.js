@@ -620,3 +620,12 @@ Object.assign(ukrainianExtra, {
   "Týždenný pohľad": "Тижневий вигляд",
   "Denný pohľad": "Денний вигляд"
 });
+
+Object.assign(englishExtra, {
+  "Otvoriť detail": "Open event details",
+  "Vyber udalosť na časovej osi.": "Select an event on the timeline."
+});
+Object.assign(ukrainianExtra, {
+  "Otvoriť detail": "Відкрити деталі події",
+  "Vyber udalosť na časovej osi.": "Виберіть подію на часовій шкалі."
+});
