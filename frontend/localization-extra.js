@@ -560,3 +560,14 @@ Object.assign(ukrainianExtra, {
   "Exportovať e-mailové kontakty hráčov":"Експортувати електронні адреси гравців",
   "Exportovať e-maily hráčov":"Експортувати електронні адреси гравців"
 });
+
+Object.assign(englishExtra, {
+  "Predchádzajúci mesiac": "Previous month",
+  "Výber dátumu a času": "Choose date and time",
+  "Nasledujúci mesiac": "Next month"
+});
+Object.assign(ukrainianExtra, {
+  "Predchádzajúci mesiac": "Попередній місяць",
+  "Výber dátumu a času": "Виберіть дату й час",
+  "Nasledujúci mesiac": "Наступний місяць"
+});
