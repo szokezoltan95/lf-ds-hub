@@ -959,7 +959,10 @@ function Calendar({trainings, places, refresh, openTraining}) {
   }
   if (!events && !proposals && !mayCreateEvent && !mayPropose) return <Empty>Nemáš prístup k udalostiam.</Empty>;
   return <>
-    <PageToolbar><div className="page-toolbar-row calendar-toolbar">
+
+    <div className={"calendar-month-layout " + (proposals ? "has-proposals" : "")}>
+      <section className="calendar-column">
+    <div className="card calendar-toolbar-shell"><div className="calendar-toolbar">
       <div className="calendar-heading">
         <div className="calendar-date-badge"><span>{anchorDate.toLocaleDateString(uiLocale(), {month:"short", timeZone:"UTC"}).replace(".", "").toUpperCase()}.</span><strong>{anchorDate.getUTCDate()}</strong></div>
         <div className="calendar-heading-copy"><div><strong className="calendar-period-label" aria-live="polite">{periodLabel}</strong><span className="calendar-week-badge">{localizeText("Týždeň", activeLanguage)} {isoWeekNumber(anchorDay)}</span></div>
@@ -982,9 +985,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
         </select>}
         {mayCreateEvent && <button className="primary calendar-add-event" onClick={() => setCreate(true)}><Plus size={16}/>Pridať udalosť</button>}
       </div>
-    </div></PageToolbar>
-    <div className={"calendar-month-layout " + (proposals ? "has-proposals" : "")}>
-      <section className="calendar-column">
+    </div></div>
         {effectiveView === "month" && <section className="card calendar">
           <div className="calendar-grid calendar-month-grid">
             {["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map((day, index) => <span className="weekday" key={day + index}>{day}</span>)}
@@ -995,7 +996,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
               const visible = activities.slice(0, 3);
               const types = [...new Set(activities.map(training => training.kind || "training"))];
               const summary = activities.map(training => training.title).join(", ");
-              return <div key={key} className={"calendar-day-cell " + (key === selectedDay ? "is-selected" : "")}>
+              return <div key={key} className={"calendar-day-cell " + (key === selectedDay ? "is-selected" : "")} onClick={event => {if (!event.target.closest("button")) selectDay(key);}}>
                 <button type="button" aria-label={"Vybrať " + formatShortDate(key) + (summary ? " · " + summary : "")} aria-pressed={selectedDay === key}
                   className={"calendar-day-select " + (key === today() ? "today" : "")}
                   onClick={() => selectDay(key)}>
@@ -1005,7 +1006,7 @@ function Calendar({trainings, places, refresh, openTraining}) {
                     <small>{activities.length}</small>
                   </span>}
                 </button>
-                {mayCreateEvent && selectedDay === key && <button type="button" className="calendar-day-add icon-button"
+                {mayCreateEvent && <button type="button" className="calendar-day-add icon-button"
                   aria-label={"Pridať udalosť na " + formatShortDate(key)} title={"Pridať udalosť na " + formatShortDate(key)}
                   onClick={() => {selectDay(key);setCreate(true);}}><Plus size={14}/></button>}
                 {visible.map(training => renderEvent(training, true))}
