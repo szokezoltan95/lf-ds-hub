@@ -564,10 +564,12 @@ Object.assign(ukrainianExtra, {
 Object.assign(englishExtra, {
   "Predchádzajúci mesiac": "Previous month",
   "Výber dátumu a času": "Choose date and time",
+  "Vyplň dátum a čas.": "Select a date and time.",
   "Nasledujúci mesiac": "Next month"
 });
 Object.assign(ukrainianExtra, {
   "Predchádzajúci mesiac": "Попередній місяць",
   "Výber dátumu a času": "Виберіть дату й час",
+  "Vyplň dátum a čas.": "Виберіть дату й час.",
   "Nasledujúci mesiac": "Наступний місяць"
 });
