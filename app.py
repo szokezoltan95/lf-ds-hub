@@ -777,8 +777,6 @@ def invite(data: Invite, conn: DB, user: User):
     roles = sorted(set(data.roles))
     if not roles or not set(roles) <= set(ROLE_DEFINITIONS):
         raise HTTPException(422, "Pozvánka obsahuje neznámu rolu.")
-    if can_assign_roles:
-        require_grantable_roles(conn, user, roles)
     account_role = "coach" if any(ROLE_DEFINITIONS[role][3] for role in roles) else "member"
     token = secrets.token_urlsafe(32)
     member = conn.execute(
