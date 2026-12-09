@@ -271,7 +271,7 @@ nav button .counter {margin-left: auto;}
 .theme-blue {background: #41b6e6;}.theme-sky {background: #7fc8ed;}.theme-mint {background: #83cbb4;}.theme-coral {background: #e8a28c;}
 .dashboard-custom-color input[type="color"] {width: 22px; height: 22px; padding: 0; border: 0; background: transparent;}
 .dashboard-editor .actions {justify-content: end; margin-top: 18px;}
-.training-card.card {padding:10px 12px; margin-bottom:0;}
+.training-card.card {padding:12px 12px 10px; margin-bottom:0;}
 .event-link {width: 100%; display: flex; align-items: center; gap: 10px; border: 0; padding: 0; text-align: left; background: transparent; justify-content: start;}
 .event-link > svg {margin-left: auto; flex:none; color: #9aab9a;}
 .event-text {flex: 1; min-width: 0;}
