@@ -23,15 +23,101 @@ const batteryStateLabels = {in_drone: "V drone", charged: "Nabitá", discharged:
 const timeZone = "Europe/Bratislava";
 const formatShortDate = value => {
   const dateValue = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(value + "T00:00:00Z") : new Date(value);
-  return new Intl.DateTimeFormat("en-GB", {day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Bratislava"}).format(dateValue);
+  return new Intl.DateTimeFormat("sk-SK", {day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Bratislava"}).format(dateValue);
 };
-const date = value => formatShortDate(value) + " " + new Intl.DateTimeFormat(uiLocale(), {hour: "2-digit", minute: "2-digit", timeZone}).format(new Date(value));
+const date = value => formatShortDate(value) + " " + new Intl.DateTimeFormat("sk-SK", {hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone}).format(new Date(value));
 const past = t => new Date(t.starts_at) <= new Date();
 const hash = () => new URLSearchParams(location.hash.slice(1));
 const trainingParts = new Intl.DateTimeFormat("sv-SE", {
   timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 const clubLocal = value => trainingParts.format(new Date(value)).replace(" ", "T");
+
+function DateTimeField({name, value, defaultValue = "", onChange, required = false}) {
+  const [localValue, setLocalValue] = useState(value ?? defaultValue);
+  const currentValue = value === undefined ? localValue : value;
+  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 780px)").matches);
+  const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState(() => (currentValue || today()).slice(0, 7));
+  const root = useRef(null);
+  const selectedDay = currentValue?.slice(0, 10) || "";
+  const selectedTime = currentValue?.slice(11, 16) || "";
+  const [year, monthNumber] = month.split("-").map(Number);
+  const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1));
+  const offset = (monthStart.getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const formatMonth = new Intl.DateTimeFormat("sk-SK", {month: "long", year: "numeric", timeZone: "UTC"});
+  function update(next) {
+    if (value === undefined) setLocalValue(next);
+    onChange?.(next);
+  }
+  function changeMonth(amount) {
+    setMonth(new Date(Date.UTC(year, monthNumber - 1 + amount, 1)).toISOString().slice(0, 7));
+  }
+  function chooseDay(day) {
+    update(day + "T" + (selectedTime || "17:00"));
+    setOpen(false);
+  }
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 780px)");
+    const change = event => setDesktop(event.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = event => {
+      if (event.key === "Escape") setOpen(false);
+      if (event.type === "pointerdown" && root.current && !root.current.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("keydown", dismiss);
+    document.addEventListener("pointerdown", dismiss);
+    return () => {
+      document.removeEventListener("keydown", dismiss);
+      document.removeEventListener("pointerdown", dismiss);
+    };
+  }, [open]);
+  function togglePicker() {
+    if (!open) setMonth((selectedDay || today()).slice(0, 7));
+    setOpen(value => !value);
+  }
+  return <>
+    <div className="desktop-date-time" ref={root}>
+      <input type="hidden" name={desktop ? name : undefined} value={currentValue || ""} />
+      <div className="desktop-date-time-controls">
+        <input className="date-picker-date" type="text" readOnly required={required}
+          value={selectedDay ? formatShortDate(selectedDay) : ""} placeholder="DD.MM.RRRR"
+          aria-label="Dátum" aria-haspopup="dialog" aria-expanded={open} onClick={togglePicker}
+          onKeyDown={event => {if (event.key === "Enter" || event.key === " ") {event.preventDefault();togglePicker();}}} />
+        <CalendarDays size={17} className="date-time-calendar-icon"/>
+        <input className="date-picker-time" type="time" lang="sk-SK" step="60" required={required}
+          aria-label="Čas" value={selectedTime} onChange={event => update(selectedDay && event.target.value ? selectedDay + "T" + event.target.value : "")} />
+      </div>
+      {open && <div className="date-picker-popover" role="dialog" aria-label="Výber dátumu a času">
+        <div className="date-picker-heading">
+          <strong>Dátum</strong>
+          <div className="date-picker-month-nav">
+            <button type="button" className="icon-button" aria-label="Predchádzajúci mesiac" onClick={() => changeMonth(-1)}><ChevronLeft size={17}/></button>
+            <span>{formatMonth.format(monthStart)}</span>
+            <button type="button" className="icon-button" aria-label="Nasledujúci mesiac" onClick={() => changeMonth(1)}><ChevronRight size={17}/></button>
+          </div>
+        </div>
+        <div className="date-picker-grid">
+          {["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].map((day, index) => <span className="date-picker-weekday" key={day + index}>{day}</span>)}
+          {Array.from({length: offset}, (_, index) => <span key={"empty-" + index}/>)}
+          {Array.from({length: days}, (_, index) => {
+            const day = month + "-" + String(index + 1).padStart(2, "0");
+            return <button type="button" key={day} aria-pressed={selectedDay === day}
+              className={(selectedDay === day ? "selected " : "") + (today() === day ? "today" : "")}
+              onClick={() => chooseDay(day)}>{index + 1}</button>;
+          })}
+        </div>
+      </div>}
+    </div>
+    <input className="mobile-datetime-input" type="datetime-local" lang="sk-SK" name={desktop ? undefined : name}
+      value={currentValue || ""} required={required} onChange={event => update(event.target.value)} />
+  </>;
+}
 
 function trainingISO(local) {
   const reference = Date.parse(local + "Z");
@@ -133,7 +219,7 @@ function clubRoleLabel(roles = []) {
 const initials = name => name.split(" ").filter(Boolean).map(part => part[0]).slice(0, 2).join("").toUpperCase();
 const dayKey = timestamp => clubLocal(timestamp).slice(0, 10);
 const today = () => dayKey(new Date());
-const clock = timestamp => new Date(timestamp).toLocaleTimeString(uiLocale(), {hour: "2-digit", minute: "2-digit", timeZone});
+const clock = timestamp => new Intl.DateTimeFormat("sk-SK", {hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone}).format(new Date(timestamp));
 const upcoming = training => !training.cancelled && !past(training);
 
 function avatarUrl(id, version) {
@@ -334,10 +420,10 @@ function ProposalForm({proposal, initialDay, done}) {
     <label>Miesto<input name="location" maxLength={120} defaultValue={proposal?.location} required /></label>
     <label>Poznámka<textarea name="instructions" maxLength={1000} defaultValue={proposal?.instructions} /></label>
     {slots.map(slot => <div className="form-row" key={slot.id}>
-      <label>Začiatok<input type="datetime-local" value={slot.starts_at} required
-        onChange={event => setSlots(items => items.map(item => item.id === slot.id ? {...item, starts_at: event.target.value} : item))} /></label>
-      <label>Koniec<input type="datetime-local" value={slot.ends_at}
-        onChange={event => setSlots(items => items.map(item => item.id === slot.id ? {...item, ends_at: event.target.value} : item))} /></label>
+      <label>Začiatok<DateTimeField value={slot.starts_at} required
+        onChange={next => setSlots(items => items.map(item => item.id === slot.id ? {...item, starts_at: next} : item))} /></label>
+      <label>Koniec<DateTimeField value={slot.ends_at}
+        onChange={next => setSlots(items => items.map(item => item.id === slot.id ? {...item, ends_at: next} : item))} /></label>
       {slots.length > 1 && <button type="button" onClick={() => setSlots(items => items.filter(item => item.id !== slot.id))}>Odobrať termín</button>}
     </div>)}
     <button type="button" disabled={slots.length >= 8} onClick={() => {
@@ -422,8 +508,8 @@ function TrainingForm({training, initialDay, places, done}) {
     </select></label>
     <label>Názov<input name="title" maxLength="120" defaultValue={training?.title} placeholder={kinds[kind]} /></label>
     <div className="form-row">
-      <label>Začiatok<input type="datetime-local" lang="sk-SK" name="starts_at" defaultValue={training ? clubLocal(training.starts_at) : initialDay ? initialDay + "T17:00" : ""} required /></label>
-      <label>Koniec<input type="datetime-local" lang="sk-SK" name="ends_at" defaultValue={training?.ends_at ? clubLocal(training.ends_at) : ""} /></label>
+      <label>Začiatok<DateTimeField name="starts_at" defaultValue={training ? clubLocal(training.starts_at) : initialDay ? initialDay + "T17:00" : ""} required /></label>
+      <label>Koniec<DateTimeField name="ends_at" defaultValue={training?.ends_at ? clubLocal(training.ends_at) : ""} /></label>
     </div>
     <small>Časy sú v časovom pásme Slovenska.</small>
     <label>Miesto{newPlace ?
@@ -1587,7 +1673,7 @@ function EquipmentLoanPanel({asset, refresh}) {
     }}>
       <label>Príjemca<select name="member_id" required defaultValue=""><option value="">Vyber člena</option>
         {members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
-      <label>Termín vrátenia<input name="due_at" type="datetime-local" /></label>
+      <label>Termín vrátenia<DateTimeField name="due_at" /></label>
     </Form>}
     <ul className="records">{rows.map(row => <li key={row.id}>
       <div className="grow"><strong>{loanStatus[row.status]}{row.member_name ? " · " + row.member_name : ""}</strong>
@@ -2367,8 +2453,8 @@ function ClubScanner({user,initialEvent,refresh}) {
         const response=await api("scan","POST",{value:pendingMember.payload,event_id:created.id});setNewPrivateEvent(false);setPendingMember(null);
         setToast(localizeText("Zapísaná dochádzka: ",activeLanguage)+response.name+" · "+response.event_title);await refresh();
       }}><label>Názov<input name="title" defaultValue="Neplánovaný tréning" maxLength="120" required/></label>
-        <label>Začiatok<input name="starts_at" lang="sk-SK" type="datetime-local" defaultValue={clubLocal(new Date())} required/></label>
-        <label>Koniec<input name="ends_at" lang="sk-SK" type="datetime-local"/></label><label>Miesto<input name="location" maxLength="120" defaultValue="Hala" required/></label></Form>}
+        <label>Začiatok<DateTimeField name="starts_at" defaultValue={clubLocal(new Date())} required/></label>
+        <label>Koniec<DateTimeField name="ends_at"/></label><label>Miesto<input name="location" maxLength="120" defaultValue="Hala" required/></label></Form>}
     </Modal>}
     {result?.type==="charger"&&<section className="card scan-result">
       <Battery size={26}/><h2>Nabíjačka {result.code}</h2>
