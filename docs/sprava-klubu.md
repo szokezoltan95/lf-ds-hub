@@ -46,7 +46,7 @@ Pri zápise kamerou otvoriť **Skenovať dochádzku** a vybrať dátum a udalos�
 
 ## Členovia a komunikácia
 
-- **Účty.** V časti **Členovia** možno vytvoriť pozvánku alebo odkaz na obnovu hesla a doručiť ho príslušnému používateľovi. Odkazy sú jednorazové a platia najviac sedem dní. Pri odchode člena je možné účet deaktivovať. Zmena rolí a trvalé odstránenie účtov vyžadujú príslušné oprávnenia.
+- **Účty.** V časti **Členovia** možno vytvoriť pozvánku alebo odkaz na obnovu hesla a doručiť ho príslušnému používateľovi. Odkazy sú jednorazové a platia najviac sedem dní. Pri odchode člena je možné účet deaktivovať. Trvalo odstrániť možno aj účet, ktorého pozvánka ešte nebola použitá. Zmena rolí a správa účtov vyžadujú oprávnenie na danú akciu. Pri účtoch s rozšíreným prístupom sa na aktiváciu, obnovu prístupu a odstránenie vyžaduje aj oprávnenie **Spravovať účty s rozšíreným prístupom**.
 - **Členský QR.** V detaile člena možno zobraziť alebo obnoviť jeho QR kód. Obnova zneplatní pôvodný kód. Zápis dochádzky cez QR vyžaduje aktívny účet.
 - **Skupiny.** Skupina **Celý tím** zahŕňa aktívne účty a prístup do skupiny **Tréneri** sa povoľuje samostatne. Pri vytváraní vlastnej skupiny možno vybrať účastníkov. Pridaný účastník získa prístup k histórii skupiny, pri odobratí sa prístup zruší.
 - **Oznamy.** K rozpracovanému oznamu možno pripojiť súbory. Pri publikovaní možno vybrať publikum, napríklad celý tím, trénerov alebo konkrétnych používateľov. Najviac päť príloh vo formáte PDF, PNG alebo JPEG môže mať spolu do 5 MB. Pripnutie, odoslanie upozornenia a vymazanie sú samostatné akcie. Po úprave zverejneného oznamu sa potvrdenia o prečítaní zaznamenávajú znova.

@@ -261,7 +261,11 @@ def identity(request: Request, conn: DB):
         member["role"] = "member"
     member["preview"] = preview is not None
     member["session_hash"] = digest(token)
-    member["permissions"] = sorted(access.CAPABILITIES) if member["role"] == "superadmin" else access.effective(conn, member["roles"] or [])
+    if member["role"] == "superadmin":
+        member.update(name="Systém", email=None, roles=[], avatar_version=None)
+        member["permissions"] = sorted(key for key in access.CAPABILITIES if access.allows(member, key))
+    else:
+        member["permissions"] = access.effective(conn, member["roles"] or [])
     member["menu_access"] = [page for page in access.PAGES if access.allows(member, page + ".open")]
     member["can_create_invites"] = access.allows(member, "members.accounts.invite")
     member["can_assign_invite_roles"] = access.allows(member, "members.accounts.invite_roles")
@@ -270,6 +274,8 @@ def identity(request: Request, conn: DB):
     rule = access.ENDPOINTS.get(endpoint)
     if rule is None:
         raise HTTPException(403, "Funkcia nemá nastavenú kontrolu prístupu.")
+    if actual_admin and endpoint in {"update_profile", "upload_avatar", "delete_avatar", "notification_preferences"}:
+        raise HTTPException(403, "Tento úkon nie je dostupný pre systémový účet.")
     if rule == "@restore":
         if not actual_admin:
             raise HTTPException(403, "Náhľad je dostupný iba správcovi.")
@@ -486,8 +492,6 @@ def decide_role_request(request_id: int, data: RoleDecision, conn: DB, _admin: U
         AND member_id IN (SELECT id FROM members WHERE role IN ('member','coach')) FOR UPDATE""", (request_id,)).fetchone()
     if not request:
         raise HTTPException(404, "Čakajúca žiadosť sa nenašla.")
-    if data.status == "approved":
-        require_grantable_roles(conn, _admin, [request["role_key"]])
     conn.execute("UPDATE role_requests SET status=%s,decided_at=now(),decided_by=%s WHERE id=%s",
                  (data.status, _admin["id"], request_id))
     if data.status == "approved":
@@ -759,14 +763,6 @@ def update_member_roles(member_id: int, data: MemberRoles, conn: DB, _admin: Sup
     return {"roles":sorted(roles)}
 
 
-def require_grantable_roles(conn, user, roles):
-    if user["role"] == "superadmin":
-        return
-    permissions = set(user["permissions"])
-    if any(not set(access.effective(conn, [role])) <= permissions for role in roles):
-        raise HTTPException(403, "Môžeš prideliť iba roly, ktorých práva máš aj ty.")
-
-
 @api.post("/members/invite")
 def invite(data: Invite, conn: DB, user: User):
     if user["role"] != "superadmin" and not user.get("can_create_invites"):
@@ -844,13 +840,12 @@ def delete_member(member_id: int, conn: DB, _admin: User):
 
 
 def require_manageable_account(conn, member_id, user):
-    row = conn.execute("SELECT role,club_roles FROM members WHERE id=%s AND role<>'superadmin' FOR UPDATE",
+    row = conn.execute("SELECT role FROM members WHERE id=%s AND role<>'superadmin' FOR UPDATE",
                        (member_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "Člen sa nenašiel.")
     if row["role"] == "coach":
         require(user, "members.accounts.manage_staff")
-    require_grantable_roles(conn, user, row["club_roles"] or [])
 
 
 @api.post("/members/{member_id}/reset")
@@ -949,7 +944,7 @@ def trainings(conn: DB, user: User):
         CASE WHEN latest.schedule_revision = t.schedule_revision THEN latest.response END AS change_response,
         CASE WHEN latest.schedule_revision = t.schedule_revision THEN latest.note END AS change_note,
         coalesce(latest.response, p.response) AS last_response,
-        t.created_by AS author_id,
+        t.created_by AS author_id, COALESCE(author.role='superadmin', false) AS system_author,
         (SELECT json_build_object(
             'yes', count(*) FILTER (WHERE r.response='yes'),
             'no', count(*) FILTER (WHERE r.response='no'),
@@ -965,6 +960,7 @@ def trainings(conn: DB, user: User):
                     AND eligible.permission IN ('calendar.rsvp.respond','calendar.rsvp.reconfirm'))
          AND m.active AND m.password_hash IS NOT NULL) AS counts
         FROM trainings t
+        LEFT JOIN members author ON author.id=t.created_by
         LEFT JOIN participation p ON p.training_id = t.id AND p.member_id = %s
         LEFT JOIN LATERAL (
             SELECT schedule_revision, response, note FROM training_change_responses
@@ -973,10 +969,13 @@ def trainings(conn: DB, user: User):
         ) latest ON true
         ORDER BY (t.starts_at >= now()) DESC,
         CASE WHEN t.starts_at >= now() THEN t.starts_at END,
-        t.starts_at DESC LIMIT 300""", (user["id"], user["id"]),
+        t.starts_at DESC LIMIT 300""",
+        (None, None) if user["role"] == "superadmin" else (user["id"], user["id"]),
     ).fetchall()
     for row in rows:
         author = row.pop("author_id")
+        if row.pop("system_author"):
+            row["created_by"] = None
         own = author == user["id"]
         row["can_delete"] = access.allows(user, "calendar.events.delete_all") or (
             own and access.allows(user, "calendar.events.delete_own")) or (
@@ -1325,14 +1324,19 @@ def validate_options(options):
 
 @api.get("/training-proposals")
 def training_proposals(conn: DB, user: User):
-    proposals = conn.execute("""SELECT p.*, m.name AS author
+    proposals = conn.execute("""SELECT p.*, CASE WHEN m.role='superadmin' THEN 'Systém' ELSE m.name END AS author,
+        COALESCE(m.role='superadmin', false) AS system_author
         FROM training_proposals p LEFT JOIN members m ON m.id=p.created_by ORDER BY p.id DESC LIMIT 150""").fetchall()
     index = {row["id"]: row for row in proposals}
     for row in proposals:
+        if row.pop("system_author"):
+            row["created_by"] = None
         row["options"] = []
     options = conn.execute("""SELECT o.*, own.response AS my_vote,
         (SELECT jsonb_object_agg(response, amount) FROM (
-            SELECT response,count(*) AS amount FROM training_proposal_votes WHERE option_id=o.id GROUP BY response
+            SELECT v.response,count(*) AS amount FROM training_proposal_votes v
+            JOIN members m ON m.id=v.member_id
+            WHERE v.option_id=o.id AND m.role IN ('member','coach') GROUP BY v.response
         ) counts) AS results
         FROM training_proposal_options o LEFT JOIN training_proposal_votes own
           ON own.option_id=o.id AND own.member_id=%s
@@ -1340,7 +1344,8 @@ def training_proposals(conn: DB, user: User):
     named = {}
     if access.allows(user, "calendar.proposals.voters"):
         for vote in conn.execute("""SELECT v.option_id,m.name,v.response FROM training_proposal_votes v
-            JOIN members m ON m.id=v.member_id WHERE v.option_id=ANY(%s) ORDER BY m.name""",
+            JOIN members m ON m.id=v.member_id WHERE v.option_id=ANY(%s)
+            AND m.role IN ('member','coach') ORDER BY m.name""",
             ([row["id"] for row in options],)).fetchall():
             named.setdefault(vote.pop("option_id"), []).append(vote)
     for option in options:
@@ -1546,7 +1551,7 @@ def get_training_lineup(training_id: int, conn: DB, _user: User):
         ORDER BY lower(name),id"""
     ).fetchall()
     players = club_lineup_players(conn, lineup)
-    nominated = bool(saved and saved["published"] and any(
+    nominated = bool(_user["role"] != "superadmin" and saved and saved["published"] and any(
         player.get("member_id") == _user["id"] for player in saved["players"]))
     response = conn.execute(
         "SELECT accepted FROM nomination_responses WHERE training_id=%s AND member_id=%s",
@@ -1557,7 +1562,7 @@ def get_training_lineup(training_id: int, conn: DB, _user: User):
               "my_response": response["accepted"] if response is not None else None}
     if access.allows(_user, "team.lineup.responses"):
         result["responses"] = conn.execute("""SELECT m.name,r.accepted FROM nomination_responses r
-            JOIN members m ON m.id=r.member_id WHERE r.training_id=%s ORDER BY m.name""", (training_id,)).fetchall()
+            JOIN members m ON m.id=r.member_id WHERE r.training_id=%s AND m.role IN ('member','coach') ORDER BY m.name""", (training_id,)).fetchall()
     return result
 
 
@@ -2211,10 +2216,12 @@ def group_participants(conn, group):
 
 
 def validate_group_members(conn, data, user):
-    member_ids = set(data.member_ids) | {user["id"]}
+    member_ids = set(data.member_ids)
+    if user["role"] != "superadmin":
+        member_ids.add(user["id"])
     found = conn.execute(
         """SELECT id FROM members WHERE id=ANY(%s) AND active AND password_hash IS NOT NULL
-        AND (role IN ('member', 'coach') OR (id=%s AND role='superadmin'))""", (list(member_ids), user["id"]),
+        AND role IN ('member','coach')""", (list(member_ids),),
     ).fetchall()
     if len(found) != len(member_ids):
         raise HTTPException(422, "Vyber aktívnych členov alebo trénerov.")
@@ -2233,7 +2240,9 @@ def conversations(conn: DB, user: ChatUser):
             SELECT DISTINCT ON (contact_id) contact_id, body, created_at, id
             FROM inbox ORDER BY contact_id, id DESC
         )
-        SELECT r.*, m.name, m.active, m.avatar_version, m.club_roles AS roles, 'private' AS type,
+        SELECT r.*, CASE WHEN m.role='superadmin' THEN 'Systém' ELSE m.name END AS name,
+        m.active, CASE WHEN m.role<>'superadmin' THEN m.avatar_version END AS avatar_version,
+        CASE WHEN m.role<>'superadmin' THEN m.club_roles ELSE '{}' END AS roles, 'private' AS type,
         (SELECT count(*) FROM messages WHERE sender_id=r.contact_id AND recipient_id=%s
          AND read_at IS NULL) AS unread
         FROM recent r JOIN members m ON m.id=r.contact_id
@@ -2242,7 +2251,8 @@ def conversations(conn: DB, user: ChatUser):
     ).fetchall()
     groups = conn.execute(
         """SELECT g.id AS group_id, g.name, g.system_key, true AS active, 'group' AS type,
-        latest.id, latest.body, latest.created_at, author.name AS sender,
+        latest.id, latest.body, latest.created_at,
+        CASE WHEN author.role='superadmin' THEN 'Systém' ELSE author.name END AS sender,
         (SELECT count(*) FROM messages p WHERE p.group_id=g.id AND p.sender_id<>%s
          AND p.id>COALESCE(gr.last_message_id, 0)) AS unread
         FROM chat_groups g
@@ -2253,11 +2263,12 @@ def conversations(conn: DB, user: ChatUser):
         ) latest ON true
         LEFT JOIN members author ON author.id=latest.sender_id
         WHERE g.system_key='team' OR (g.system_key='coaches' AND %s)
-        OR (g.system_key IS NULL AND EXISTS (
+        OR (g.system_key IS NULL AND (%s OR EXISTS (
             SELECT 1 FROM chat_group_members gm WHERE gm.group_id=g.id AND gm.member_id=%s
-        ))
+        )))
         ORDER BY g.system_key IS NULL, latest.id DESC NULLS LAST, g.id""",
-        (user["id"], user["id"], access.allows(user, "messages.groups.coaches"), user["id"]),
+        (user["id"], user["id"], access.allows(user, "messages.groups.coaches"),
+         user["role"] == "superadmin", user["id"]),
     ).fetchall()
     # Default rooms remain visible before their first message.
     return groups + private
@@ -2329,13 +2340,15 @@ def enrich_messages(conn, user, rows):
         """SELECT r.message_id, r.emoji, count(*) AS count, bool_or(r.member_id=%s) AS mine
         FROM message_reactions r JOIN messages p ON p.id=r.message_id
         JOIN members m ON m.id=r.member_id
-        WHERE r.message_id=ANY(%s) AND r.member_id<>p.sender_id
+        WHERE r.message_id=ANY(%s) AND r.member_id<>p.sender_id AND m.role IN ('member','coach')
         GROUP BY r.message_id,r.emoji ORDER BY r.emoji""",
         (user["id"], list(by_id)),
     ).fetchall()
     votes = conn.execute(
-        """SELECT message_id, choice, count(*) AS count, bool_or(member_id=%s) AS mine
-        FROM message_poll_votes WHERE message_id=ANY(%s) GROUP BY message_id,choice ORDER BY choice""",
+        """SELECT v.message_id, v.choice, count(*) AS count, bool_or(v.member_id=%s) AS mine
+        FROM message_poll_votes v JOIN members m ON m.id=v.member_id
+        WHERE v.message_id=ANY(%s) AND m.role IN ('member','coach')
+        GROUP BY v.message_id,v.choice ORDER BY v.choice""",
         (user["id"], list(by_id)),
     ).fetchall()
     for reaction in reactions:
@@ -2397,7 +2410,7 @@ def message_reactors(message_id: int, emoji: ReactionEmoji, conn: DB, user: Chat
         raise HTTPException(403, "Zoznam reakcií vidí iba autor správy.")
     return conn.execute(
         """SELECT m.id,m.name,m.avatar_version FROM message_reactions r JOIN members m ON m.id=r.member_id
-        WHERE r.message_id=%s AND r.emoji=%s AND r.member_id<>%s
+        WHERE r.message_id=%s AND r.emoji=%s AND r.member_id<>%s AND m.role IN ('member','coach')
         ORDER BY lower(m.name),m.id""",
         (message_id, emoji, user["id"]),
     ).fetchall()
@@ -2446,14 +2459,18 @@ def messages(conn: DB, user: ChatUser, before: int | None = None,
             raise HTTPException(422, "Vyber jednu konverzáciu.")
         accessible_group(conn, group_id, user)
         rows = conn.execute(
-            """SELECT p.*, s.name AS sender, s.avatar_version AS sender_avatar_version, s.club_roles AS sender_roles
+            """SELECT p.*, CASE WHEN s.role='superadmin' THEN 'Systém' ELSE s.name END AS sender,
+            CASE WHEN s.role<>'superadmin' THEN s.avatar_version END AS sender_avatar_version,
+            CASE WHEN s.role<>'superadmin' THEN s.club_roles ELSE '{}' END AS sender_roles
             FROM messages p JOIN members s ON s.id=p.sender_id
             WHERE p.group_id=%s AND p.id<%s ORDER BY p.id DESC LIMIT 200""",
             (group_id, before or 9223372036854775807),
         ).fetchall()
         return enrich_messages(conn, user, rows)
     rows = conn.execute(
-        """SELECT p.*, s.name AS sender, s.avatar_version AS sender_avatar_version, r.name AS recipient FROM messages p
+        """SELECT p.*, CASE WHEN s.role='superadmin' THEN 'Systém' ELSE s.name END AS sender,
+        CASE WHEN s.role<>'superadmin' THEN s.avatar_version END AS sender_avatar_version,
+        CASE WHEN r.role='superadmin' THEN 'Systém' ELSE r.name END AS recipient FROM messages p
         JOIN members s ON s.id=p.sender_id JOIN members r ON r.id=p.recipient_id
         WHERE p.group_id IS NULL AND (sender_id=%s OR recipient_id=%s) AND p.id < %s
         AND (%s::bigint IS NULL OR sender_id=%s OR recipient_id=%s)
@@ -3037,8 +3054,9 @@ def charge_batteries(data:BatteryChargeBatch,conn:DB,user:User):
 
 def card_eligible(conn, member_id):
     member = conn.execute("SELECT role,club_roles FROM members WHERE id=%s AND active", (member_id,)).fetchone()
-    return member and (member["role"] == "superadmin" or
-                       "profile.card.own" in access.effective(conn, member["club_roles"] or []))
+    return member and member["role"] in {"member", "coach"} and (
+        "profile.card.own" in access.effective(conn, member["club_roles"] or [])
+    )
 
 
 def digital_card(conn,member_id):
@@ -3191,6 +3209,8 @@ def unsubscribe_push(data:PushEndpoint, conn:DB, user:User):
 
 @api.get('/push/notifications/{notification_id}')
 def push_notification(notification_id:int, conn:DB, user:User):
+    if user["role"] == "superadmin":
+        raise HTTPException(404, "Upozornenie už nie je dostupné.")
     item=conn.execute('SELECT * FROM push_notifications WHERE id=%s AND member_id=%s AND created_at>now()-interval \'1 day\'',
                       (notification_id,user['id'])).fetchone()
     if not item or not user['push_'+item['channel']]:

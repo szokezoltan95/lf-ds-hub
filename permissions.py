@@ -228,8 +228,21 @@ def catalog():
     ]
 
 
+SYSTEM_ACCOUNT_EXCLUSIONS = frozenset({
+    "calendar.rsvp.respond", "calendar.rsvp.reconfirm",
+    "calendar.proposals.create", "calendar.proposals.vote",
+    "calendar.workspace.feedback_own", "calendar.workspace.feedback_write",
+    "attendance.records.own", "messages.chat.react", "messages.poll.vote",
+    "profile.requests.own", "profile.requests.create", "profile.card.own",
+    "team.lineup.respond", "development.skills.own",
+    "equipment.loans.own", "equipment.loans.accept", "documents.files.acknowledge",
+})
+
+
 def allows(user, key):
-    return key in CAPABILITIES and (user["role"] == "superadmin" or key in user.get("permissions", ()))
+    if user["role"] == "superadmin":
+        return key in CAPABILITIES and key not in SYSTEM_ACCOUNT_EXCLUSIONS
+    return key in CAPABILITIES and key in user.get("permissions", ())
 
 
 def effective(conn, roles):

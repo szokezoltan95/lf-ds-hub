@@ -314,7 +314,7 @@ const useRight = () => {
 };
 const eventTypes = ["training", "meeting", "match"];
 const maySchedule = user => eventTypes.some(kind => hasRight(user, "calendar.events." + kind));
-const mayRespond = (user, event) => hasRight(user, event.schedule_revision ? "calendar.rsvp.reconfirm" : "calendar.rsvp.respond");
+const mayRespond = (user, event) => user?.role !== "superadmin" && hasRight(user, event.schedule_revision ? "calendar.rsvp.reconfirm" : "calendar.rsvp.respond");
 
 function PermissionCheckbox({keys, selected, label, change}) {
   const node = useRef(null);
@@ -1335,7 +1335,7 @@ function Members({user,superadmin,onMessage,onCard,onTrialBanner,userId}) {
         {superadmin&&<section className="section-space"><h3>Funkčné roly</h3>{config.map(role=><label className="checkbox role-member-checkbox" key={role.key}><input type="checkbox" checked={editRoles.includes(role.key)} onChange={()=>toggle(setEditRoles,editRoles,role.key)}/>{role.name}{!role.available&&<span className="badge">Funkcia zatiaľ nedostupná</span>}</label>)}
           <Action className="primary section-space" run={async()=>{if(!editRoles.length)throw new Error("Vyber aspoň jednu rolu.");const r=await api("members/"+selected.id+"/roles","PUT",{roles:editRoles});const updated={...selected,roles:r.roles,role:r.roles.some(k=>config.find(x=>x.key===k)?.admin_access)?"coach":"member"};setSelected(updated);await load();}}>Uložiť roly</Action>
           </section>}
-          {can("members.accounts.delete")&&mayManage(selected)&&selected.registered&&<Action className="danger section-space" run={async()=>{if(!window.confirm("Natrvalo odstrániť člena "+selected.name+"?"))return;await api("members/"+selected.id,"DELETE");setSelected(null);await load();}}>Natrvalo odstrániť člena</Action>}
+          {can("members.accounts.delete")&&mayManage(selected)&&<Action className="danger section-space" run={async()=>{if(!window.confirm("Natrvalo odstrániť člena "+selected.name+"?"))return;await api("members/"+selected.id,"DELETE");setSelected(null);await load();}}>Natrvalo odstrániť člena</Action>}
         {selected.equipment?.length>0&&<section className="section-space member-equipment"><h3>Pridelené vybavenie</h3><ul>{selected.equipment.map(item=><li key={item.code}><Boxes size={15}/><span><strong>{item.code}</strong><span className="meta">{equipmentKindLabels[item.kind]} · {item.label}</span></span></li>)}</ul></section>}
         {can("attendance.records.member")&&(selected.roles||[]).includes("player")&&<section className="section-space"><h3>Dochádzka</h3>{attendance.length?<ul className="records">{attendance.map((row,i)=><li key={i}><div className="grow"><strong>{row.title}</strong><span className="meta">{date(row.starts_at)}</span></div><span className={"badge "+(row.attended?"positive":"")}>{row.attended?"Prítomný":"Neprítomný"}</span></li>)}</ul>:<p className="muted">Zatiaľ bez záznamu.</p>}</section>}
         {(selected.roles||[]).includes("player")&&can("development.skills.read")&&<section className="section-space development-section"><h3>Rozvoj hráča</h3>{development?<>
@@ -2973,15 +2973,15 @@ function Profile({user, reloadUser, installation, install, saveInstallPreference
       {hasRight(user,"profile.card.own") && <button onClick={openCard}><QrCode size={18} />Môj členský QR kód</button>}
       <div className="actions page-primary">
         {user.role !== "superadmin" && <button onClick={() => setEdit("password")}>Zmeniť heslo</button>}
-        <button className="primary" onClick={() => setEdit("profile")}><Pencil size={16} />Upraviť profil</button>
+        {user.role !== "superadmin" && <button className="primary" onClick={() => setEdit("profile")}><Pencil size={16} />Upraviť profil</button>}
       </div>
     </div></PageToolbar>
     <section className="card profile-card">
-      <button type="button" className="profile-avatar-edit" aria-label={user.avatar_version ? "Zmeniť profilovú fotku" : "Nahrať profilovú fotku"}
+      {user.role !== "superadmin" && <button type="button" className="profile-avatar-edit" aria-label={user.avatar_version ? "Zmeniť profilovú fotku" : "Nahrať profilovú fotku"}
         aria-haspopup="dialog" onClick={() => setEdit("avatar")}>
         <Avatar name={user.name} id={user.id} version={user.avatar_version} />
         <span className="profile-avatar-edit-icon" aria-hidden="true"><Pencil size={13} /></span>
-      </button>
+      </button>}
       <h2>{user.name}</h2><p className="muted">{user.email || "admin"}</p><span className="badge">{user.role === "superadmin" ? "Administrátor" : clubRoleLabel(user.roles)}</span>
     </section>
     {saved && <p className="success" role="status">{saved}</p>}
@@ -3094,7 +3094,7 @@ function Home({user, trainings, announcements, conversations, refresh, navigate,
   const revised = next.find(t => mayRespond(user,t) && t.schedule_revision > 0 && !t.change_response);
   const unanswered = canRespond ? next.filter(t => mayRespond(user,t) && (!t.response || (t.schedule_revision > 0 && !t.change_response))) : [];
   const notice = announcements.find(item => item.pinned) || announcements[0];
-  const unreadNotice = announcements.find(item => !item.is_read);
+  const unreadNotice = user.role !== "superadmin" && announcements.find(item => !item.is_read);
   const availableWidgets = [
     ...(can("calendar.events.read") ? ["event", "schedule"] : []),
     ...(canRespond ? ["rsvp"] : []), ...(can("attendance.records.own") ? ["attendance"] : []),
@@ -3518,7 +3518,7 @@ function App() {
       {user?.preview && <Action className="preview-return" run={async () => {await api("role-preview", "DELETE");location.reload();}}><ShieldCheck size={16}/><span>Späť na Superadmina</span></Action>}
       {hasRight(user, "scanner.open") && <button className="icon-button scan-shortcut" aria-label="Skenovať kód" onClick={()=>openScanner()}><ScanLine size={22} /></button>}
       {hasRight(user, "profile.card.own") && <button className="icon-button" aria-label="Môj členský QR kód" onClick={()=>setCardMember({self:true})}><QrCode size={22} /></button>}
-      {user && <button className="icon-button notification-button" aria-label={"Oznámenia" + (unread + unreadNotices ? " (" + (unread + unreadNotices) + ")" : "")} onClick={() => setNotifications(true)}><Bell size={22} />{unread + unreadNotices > 0 && <i />}</button>}
+      {user && !superadmin && <button className="icon-button notification-button" aria-label={"Oznámenia" + (unread + unreadNotices ? " (" + (unread + unreadNotices) + ")" : "")} onClick={() => setNotifications(true)}><Bell size={22} />{unread + unreadNotices > 0 && <i />}</button>}
     </header>
     {user && <aside className="sidebar">{menuContent}</aside>}
     {user && menu && <Drawer close={closeMenu}>{menuContent}</Drawer>}

@@ -45,7 +45,7 @@ def deliver_one(connect, public_url):
     with connect() as conn:
         job = conn.execute(
             """SELECT d.notification_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,
-            n.channel,m.active,m.push_messages,m.push_calendar,m.push_announcements
+            n.channel,m.active,m.role,m.push_messages,m.push_calendar,m.push_announcements
             FROM push_deliveries d JOIN push_notifications n ON n.id=d.notification_id
             JOIN push_subscriptions s ON s.id=d.subscription_id JOIN members m ON m.id=n.member_id
             WHERE NOT d.done AND d.next_attempt<=now()
@@ -54,7 +54,7 @@ def deliver_one(connect, public_url):
         if not job:
             return False
         done = True
-        if job['active'] and job['push_' + job['channel']]:
+        if job['active'] and job['role'] in {'member', 'coach'} and job['push_' + job['channel']]:
             key = conn.execute("SELECT private_key FROM push_keys WHERE id=1").fetchone()['private_key']
             try:
                 webpush({'endpoint': job['endpoint'], 'keys': {'p256dh':job['p256dh'],'auth':job['auth']}},
