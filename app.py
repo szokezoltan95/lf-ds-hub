@@ -183,8 +183,10 @@ async def lifespan(_app):
         conn.execute((ROOT / "permissions_schema.sql").read_text(), prepare=False)
         access.migrate(conn)
         account = conn.execute(
-            "SELECT id, password_hash FROM members WHERE role='superadmin' FOR UPDATE"
+            "SELECT id, name, password_hash FROM members WHERE role='superadmin' FOR UPDATE"
         ).fetchone()
+        if account and account["name"] != "admin":
+            conn.execute("UPDATE members SET name=%s WHERE id=%s", ("admin", account["id"]))
         saved = account["password_hash"] if account else None
         if not saved or not matches_password(password, saved):
             hashed = password_hash(password)
@@ -194,7 +196,7 @@ async def lifespan(_app):
             else:
                 conn.execute(
                     "INSERT INTO members (name, role, password_hash, club_roles) VALUES (%s, 'superadmin', %s, '{}')",
-                    ("Systémový správca", hashed),
+                    ("admin", hashed),
                 )
             conn.execute("DELETE FROM login_attempts WHERE email='admin'")
         push_service.initialize(conn)
@@ -262,7 +264,7 @@ def identity(request: Request, conn: DB):
     member["preview"] = preview is not None
     member["session_hash"] = digest(token)
     if member["role"] == "superadmin":
-        member.update(name="Systém", email=None, roles=[], avatar_version=None)
+        member.update(name="admin", email=None, roles=[], avatar_version=None)
         member["permissions"] = sorted(key for key in access.CAPABILITIES if access.allows(member, key))
     else:
         member["permissions"] = access.effective(conn, member["roles"] or [])
@@ -1324,7 +1326,7 @@ def validate_options(options):
 
 @api.get("/training-proposals")
 def training_proposals(conn: DB, user: User):
-    proposals = conn.execute("""SELECT p.*, CASE WHEN m.role='superadmin' THEN 'Systém' ELSE m.name END AS author,
+    proposals = conn.execute("""SELECT p.*, CASE WHEN m.role='superadmin' THEN 'admin' ELSE m.name END AS author,
         COALESCE(m.role='superadmin', false) AS system_author
         FROM training_proposals p LEFT JOIN members m ON m.id=p.created_by ORDER BY p.id DESC LIMIT 150""").fetchall()
     index = {row["id"]: row for row in proposals}
@@ -2240,7 +2242,7 @@ def conversations(conn: DB, user: ChatUser):
             SELECT DISTINCT ON (contact_id) contact_id, body, created_at, id
             FROM inbox ORDER BY contact_id, id DESC
         )
-        SELECT r.*, CASE WHEN m.role='superadmin' THEN 'Systém' ELSE m.name END AS name,
+        SELECT r.*, CASE WHEN m.role='superadmin' THEN 'admin' ELSE m.name END AS name,
         m.active, CASE WHEN m.role<>'superadmin' THEN m.avatar_version END AS avatar_version,
         CASE WHEN m.role<>'superadmin' THEN m.club_roles ELSE '{}' END AS roles, 'private' AS type,
         (SELECT count(*) FROM messages WHERE sender_id=r.contact_id AND recipient_id=%s
@@ -2252,7 +2254,7 @@ def conversations(conn: DB, user: ChatUser):
     groups = conn.execute(
         """SELECT g.id AS group_id, g.name, g.system_key, true AS active, 'group' AS type,
         latest.id, latest.body, latest.created_at,
-        CASE WHEN author.role='superadmin' THEN 'Systém' ELSE author.name END AS sender,
+        CASE WHEN author.role='superadmin' THEN 'admin' ELSE author.name END AS sender,
         (SELECT count(*) FROM messages p WHERE p.group_id=g.id AND p.sender_id<>%s
          AND p.id>COALESCE(gr.last_message_id, 0)) AS unread
         FROM chat_groups g
@@ -2459,7 +2461,7 @@ def messages(conn: DB, user: ChatUser, before: int | None = None,
             raise HTTPException(422, "Vyber jednu konverzáciu.")
         accessible_group(conn, group_id, user)
         rows = conn.execute(
-            """SELECT p.*, CASE WHEN s.role='superadmin' THEN 'Systém' ELSE s.name END AS sender,
+            """SELECT p.*, CASE WHEN s.role='superadmin' THEN 'admin' ELSE s.name END AS sender,
             CASE WHEN s.role<>'superadmin' THEN s.avatar_version END AS sender_avatar_version,
             CASE WHEN s.role<>'superadmin' THEN s.club_roles ELSE '{}' END AS sender_roles
             FROM messages p JOIN members s ON s.id=p.sender_id
@@ -2468,9 +2470,9 @@ def messages(conn: DB, user: ChatUser, before: int | None = None,
         ).fetchall()
         return enrich_messages(conn, user, rows)
     rows = conn.execute(
-        """SELECT p.*, CASE WHEN s.role='superadmin' THEN 'Systém' ELSE s.name END AS sender,
+        """SELECT p.*, CASE WHEN s.role='superadmin' THEN 'admin' ELSE s.name END AS sender,
         CASE WHEN s.role<>'superadmin' THEN s.avatar_version END AS sender_avatar_version,
-        CASE WHEN r.role='superadmin' THEN 'Systém' ELSE r.name END AS recipient FROM messages p
+        CASE WHEN r.role='superadmin' THEN 'admin' ELSE r.name END AS recipient FROM messages p
         JOIN members s ON s.id=p.sender_id JOIN members r ON r.id=p.recipient_id
         WHERE p.group_id IS NULL AND (sender_id=%s OR recipient_id=%s) AND p.id < %s
         AND (%s::bigint IS NULL OR sender_id=%s OR recipient_id=%s)
@@ -2577,7 +2579,7 @@ def battery_timeline(end: CalendarDate, conn: DB, _user: User):
     start = datetime.combine(end, datetime.min.time(), tzinfo=CLUB_ZONE)
     return conn.execute(
         """SELECT e.id,e.code,e.action,e.note,e.created_at,
-        CASE WHEN m.role='superadmin' THEN 'Systém'
+        CASE WHEN m.role='superadmin' THEN 'admin'
         ELSE COALESCE(m.name, 'Odstránený účet') END AS name
         FROM battery_events e LEFT JOIN members m ON m.id=e.actor_id
         WHERE e.created_at >= %s AND e.created_at < %s
@@ -2600,7 +2602,7 @@ def events(code: Code, conn: DB, _user: User):
     return conn.execute(
         """SELECT e.id,e.code,e.action,e.note,e.created_at,e.request_id,
         CASE WHEN m.role<>'superadmin' THEN e.actor_id END AS actor_id,
-        CASE WHEN m.role='superadmin' THEN 'Systém'
+        CASE WHEN m.role='superadmin' THEN 'admin'
         ELSE COALESCE(m.name, 'Odstránený účet') END AS name
         FROM battery_events e LEFT JOIN members m ON m.id=e.actor_id
         WHERE code=%s ORDER BY e.id DESC LIMIT 100""", (code,)
@@ -2698,7 +2700,7 @@ def equipment_asset_events(code: EquipmentCode, conn: DB, _user: User):
         raise HTTPException(404, "Zariadenie sa nenašlo.")
     return conn.execute(
         """SELECT e.id,e.code,e.action,e.note,e.created_at,
-        CASE WHEN actor.role='superadmin' THEN 'Systém' ELSE COALESCE(actor.name,'Odstránený účet') END AS name,
+        CASE WHEN actor.role='superadmin' THEN 'admin' ELSE COALESCE(actor.name,'Odstránený účet') END AS name,
         CASE WHEN %s OR (%s AND e.member_id=%s) THEN assigned.name END AS assigned_member_name
         FROM equipment_events e LEFT JOIN members actor ON actor.id=e.actor_id
         LEFT JOIN members assigned ON assigned.id=e.member_id

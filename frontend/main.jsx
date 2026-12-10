@@ -2982,7 +2982,8 @@ function Profile({user, reloadUser, installation, install, saveInstallPreference
         <Avatar name={user.name} id={user.id} version={user.avatar_version} />
         <span className="profile-avatar-edit-icon" aria-hidden="true"><Pencil size={13} /></span>
       </button>}
-      <h2>{user.name}</h2><p className="muted">{user.email || "admin"}</p><span className="badge">{user.role === "superadmin" ? "Administrátor" : clubRoleLabel(user.roles)}</span>
+      <h2>{user.name}</h2>
+      {user.role !== "superadmin" && <><p className="muted">{user.email}</p><span className="badge">{clubRoleLabel(user.roles)}</span></>}
     </section>
     {saved && <p className="success" role="status">{saved}</p>}
     {error && <p className="error" role="alert">{error}</p>}
