@@ -392,6 +392,8 @@ batteries equipment.assets.read
 battery_timeline equipment.assets.history
 add_battery equipment.assets.create
 events equipment.assets.history
+start_equipment_flight equipment.battery.used
+finish_equipment_flight equipment.battery.used
 delete_battery_event equipment.battery.delete
 add_event @action
 equipment_assets equipment.assets.read

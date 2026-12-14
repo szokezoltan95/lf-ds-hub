@@ -33,3 +33,26 @@ WHERE menu_key='lineups' AND NOT EXISTS (
     SELECT 1 FROM role_menu_permissions target WHERE target.role_key=role_menu_permissions.role_key AND target.menu_key='team'
 );
 DELETE FROM role_menu_permissions WHERE menu_key='lineups';
+
+CREATE TABLE IF NOT EXISTS equipment_flights (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    request_id uuid NOT NULL UNIQUE,
+    drone_code text NOT NULL REFERENCES equipment_assets(code),
+    battery_code text NOT NULL REFERENCES batteries(code),
+    started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    started_by bigint REFERENCES members(id) ON DELETE SET NULL,
+    ended_at timestamptz,
+    ended_by bigint REFERENCES members(id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS equipment_flights_active_drone_idx ON equipment_flights(drone_code) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS equipment_flights_active_battery_idx ON equipment_flights(battery_code) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS equipment_flights_drone_history_idx ON equipment_flights(drone_code, ended_at DESC) WHERE ended_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS equipment_flights_battery_history_idx ON equipment_flights(battery_code, ended_at DESC) WHERE ended_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS equipment_flights_completed_idx ON equipment_flights(ended_at) WHERE ended_at IS NOT NULL;
+ALTER TABLE battery_events ADD COLUMN IF NOT EXISTS flight_id bigint REFERENCES equipment_flights(id);
+
+CREATE OR REPLACE VIEW equipment_activity_events AS
+SELECT id, code, actor_id, action, note, created_at, member_id FROM equipment_events
+UNION ALL
+SELECT -id, drone_code, ended_by, 'flight', battery_code, ended_at, NULL::bigint
+FROM equipment_flights WHERE ended_at IS NOT NULL;

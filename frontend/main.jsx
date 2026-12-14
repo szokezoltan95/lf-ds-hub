@@ -18,7 +18,7 @@ const base = new URL("./", location.href);
 let activeLanguage = initialLanguage();
 const uiLocale = () => activeLanguage === "sk" ? "sk-SK" : activeLanguage === "uk" ? "uk-UA" : "en-GB";
 const labels = {yes: "Prídem", no: "Neprídem", maybe: "Ešte neviem"};
-const batteryLabels = {used: "V drone", charged: "Nabitá", discharged: "Vybitá", stored: "Dlhodobo uskladnená", storage_exit: "Vydaná zo skladu", damaged: "Poškodená", retired: "Vyradená", note: "Poznámka"};
+const batteryLabels = {unknown: "Neznámy stav", used: "V drone", charged: "Nabitá", discharged: "Vybitá", stored: "Dlhodobo uskladnená", storage_exit: "Vydaná zo skladu", damaged: "Poškodená", retired: "Vyradená", note: "Poznámka"};
 const batteryStateLabels = {in_drone: "V drone", charged: "Nabitá", discharged: "Vybitá", stored: "Dlhodobo uskladnená", storage_exit: "Stav neznámy po vybratí zo skladu", damaged: "Poškodená", retired: "Vyradená"};
 const timeZone = "Europe/Bratislava";
 const formatShortDate = value => {
@@ -1879,18 +1879,90 @@ function Messages({user, conversations, refresh, initialContact}) {
   </>;
 }
 
-function BatteryActionPicker({action,onAction,status}) {
+function FlightPairing({item, battery, close, refresh}) {
+  const [requestId] = useState(() => crypto.randomUUID());
+  const [running, setRunning] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const locked = useRef(false);
+
+  async function pair(code) {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setRunning(false);
+    setError("");
+    try {
+      await api("equipment/flights", "POST", {source_code: item.code, scanned_code: code, request_id: requestId});
+      await refresh();
+      close();
+    } catch (problem) {
+      setError(problem.message);
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <Modal title={battery ? "Naskenuj dron" : "Naskenuj batériu"} close={() => {if (!busy) close();}}>
+    {running && <div className="scan-camera-stage"><CameraScanner running={running} onDecode={pair}
+      onError={message => {setRunning(false); setError(message);}} /></div>}
+    {!running && !busy && <button type="button" onClick={() => {setError(""); setRunning(true);}}>Otvoriť kameru</button>}
+    {error && <p className="error" role="alert">{error}</p>}
+    <details className="scan-manual"><summary>Zadať kód ručne alebo cez USB skener</summary>
+      <Form label="Spárovať na let" submit={({code}) => pair(code)}>
+        <label>Kód<input name="code" placeholder={battery ? "LF-D001" : "LF-B001"} maxLength={2048}
+          autoComplete="off" disabled={busy} required /></label>
+      </Form>
+    </details>
+  </Modal>;
+}
+
+function EquipmentFlightActions({item, battery = false, refresh}) {
   const can = useRight();
-  const [showMore,setShowMore]=useState(false);
-  const more=Object.entries(batteryLabels)
-    .filter(([key]) => can("equipment.battery." + key))
-    .filter(([key])=>key!=="storage_exit"||status==="stored")
-    .filter(([key])=>status!=="damaged"||["damaged","retired","note"].includes(key))
-    .filter(([key])=>status!=="retired"||key==="note");
+  const [pairing, setPairing] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [chargeRequest, setChargeRequest] = useState(() => crypto.randomUUID());
+  const flight = item.flight;
+  const mayUse = can("equipment.battery.used");
+  const mayPair = !flight && mayUse && (battery ? item.status === "charged" : !["retired", "fault"].includes(item.status));
+  const mayCharge = battery && !flight && !["charged", "stored", "damaged", "retired"].includes(item.status) && can("equipment.battery.charged");
+
+  return <>
+    {notice && !flight && <p className="success" role="status">{notice}</p>}
+    {flight && <p className="meta"><span>Otvorený let</span> · {battery ? flight.drone_code : flight.battery_code}</p>}
+    {flight && mayUse && <Form key={flight.id} label="Ukončiť let" submit={async ({discharged}) => {
+      await api("equipment/flights/" + flight.id + "/finish", "POST", {discharged: discharged === "on"});
+      await refresh();
+      setNotice("Let bol ukončený.");
+    }}>
+      <label className="checkbox"><input type="checkbox" name="discharged" defaultChecked />Batéria vybitá</label>
+    </Form>}
+    {(mayPair || mayCharge) && <div className="equipment-actions">
+      {mayPair && <button className="primary" type="button" onClick={() => {setNotice(""); setPairing(true);}}>{battery ? "Vložiť do dronu" : "Vložiť batériu"}</button>}
+      {mayCharge && <Action className="primary" run={async () => {
+        await api("batteries/" + item.code + "/events", "POST", {action:"charged", request_id:chargeRequest});
+        await refresh();
+        setChargeRequest(crypto.randomUUID());
+        setNotice("Batéria je označená ako nabitá.");
+      }}>Označiť ako nabitú</Action>}
+    </div>}
+    {pairing && <FlightPairing item={item} battery={battery} refresh={refresh} close={() => setPairing(false)} />}
+  </>;
+}
+
+function BatteryActionPicker({action, onAction, status, flight}) {
+  const can = useRight();
+  const more = Object.entries(batteryLabels)
+    .filter(([key]) => !["unknown", "used", "charged"].includes(key) && can("equipment.battery." + key))
+    .filter(([key]) => (status === "stored") || key !== "storage_exit")
+    .filter(([key]) => (status !== "discharged") || key !== "discharged")
+    .filter(([key]) => (status !== "damaged") || ["damaged", "retired", "note"].includes(key))
+    .filter(([key]) => (!flight && status !== "retired") || key === "note");
+  if (!more.length) return null;
   return <div className="battery-actions">
-    {["charged","used","discharged"].filter(key=>can("equipment.battery." + key) && status!==({charged:"charged",used:"in_drone",discharged:"discharged"}[key])).map(key=><button type="button" key={key} className={action===key?"selected":""} disabled={["damaged","retired"].includes(status)} onClick={()=>onAction(key)}>{batteryLabels[key]}</button>)}
-    {more.length > 0 && <button type="button" aria-expanded={showMore} className="text-button battery-more-link" onClick={()=>setShowMore(value=>!value)}>{showMore?"Skryť":"Viac"}</button>}
-    {showMore&&<div className="battery-action-more-list">{more.map(([key,label])=><button type="button" key={key} className={action===key?"selected":""} onClick={()=>onAction(key)}>{label}</button>)}</div>}
+    {more.map(([key, label]) => <button type="button" key={key} aria-pressed={action === key}
+      onClick={() => onAction(key)}>{label}</button>)}
   </div>;
 }
 
@@ -1981,7 +2053,7 @@ function EquipmentActivityTimeline({items, revision, end, openBattery, openAsset
           <strong className="battery-event-title"><i className={"battery-event-color action-" + event.action} aria-hidden="true" />{eventLabel(event.action)}</strong>
           <span className="meta">{timeFormat.format(new Date(event.created_at))} · {event.name}</span>
           {event.note && <p className="body small">{event.note}</p>}
-          {event.kind === "battery" && canEdit && <button type="button" className="danger battery-delete-event" onClick={async()=>{await onDelete(event); setSelectedDay(null);}}>Odstrániť záznam</button>}
+          {event.kind === "battery" && canEdit && !event.flight_id && <button type="button" className="danger battery-delete-event" onClick={async()=>{await onDelete(event); setSelectedDay(null);}}>Odstrániť záznam</button>}
         </li>)}
       </ul>
       <button type="button" onClick={() => {if (detail[0]?.kind === "battery") openBattery(selectedDay.code); else openAsset(selectedDay.code); setSelectedDay(null);}}>Otvoriť detail zariadenia</button>
@@ -2096,7 +2168,7 @@ function Batteries({initialCode}) {
     if (selected && history) api("batteries/" + encodeURIComponent(selected) + "/events")
       .then(rows => {if (current) setEvents(rows);}).catch(error => {if (current) setError(error.message);});
     return () => {current = false;};
-  }, [selected]);
+  }, [selected, revision, history]);
   const battery = items.find(item => item.code === selected);
   const asset = assets.find(item=>item.code===selectedAsset);
   const timelineItems = [
@@ -2104,7 +2176,7 @@ function Batteries({initialCode}) {
     ...assets.filter(item => kindFilter === "all" || item.kind === kindFilter).map(item => ({...item, kind: item.kind})),
   ];
   useEffect(()=>{let active=true;if(selectedAsset&&history)api("equipment/assets/"+encodeURIComponent(selectedAsset)+"/events").then(rows=>{if(active)setAssetEvents(rows);}).catch(error=>{if(active)setError(error.message);});return()=>{active=false;};},[selectedAsset,revision]);
-  function openBattery(code, initialAction = null) {setSelected(code); setAction(initialAction);}
+  function openBattery(code) {setSelected(code); setAction(null);}
   async function deleteEvent(event) {
     if (!window.confirm("Odstrániť tento záznam z histórie batérie?")) return;
     await api("batteries/" + encodeURIComponent(event.code) + "/events/" + event.id, "DELETE");
@@ -2132,7 +2204,7 @@ function Batteries({initialCode}) {
     </div></PageToolbar>
     {error && <p className="error" role="alert">{error}</p>}
     {view === "timeline" && timelineItems.length > 0 && <EquipmentActivityTimeline items={timelineItems} revision={revision} end={end}
-      openBattery={openBattery} openAsset={code => {setSelectedAsset(code);setAssetAction("");}} canEdit={canDelete} onDelete={deleteEvent} />}
+      openBattery={openBattery} openAsset={code => {setSelectedAsset(code);setAssetAction("");setShowMoreAssetActions(false);}} canEdit={canDelete} onDelete={deleteEvent} />}
     {view === "cards" && <div className="equipment-grid">{(kindFilter==="all"||kindFilter==="battery"?items:[]).map(b =>
       <article className={"card battery-state-card state-"+(b.status||"unknown")} key={b.code}>
         <div className="battery-card-heading">
@@ -2141,11 +2213,12 @@ function Batteries({initialCode}) {
         </div>
         <div className="battery-card-details">
           <span className="battery-card-label muted">{b.label}</span>
-          {can("equipment.battery.used") && !["stored", "damaged", "retired"].includes(b.status) && <button className="text-button" aria-haspopup="dialog" onClick={() => openBattery(b.code, "used")}>Zapísať použitie</button>}
+          {(b.flight || (can("equipment.battery.used") && b.status === "charged")) &&
+            <button className="text-button" aria-haspopup="dialog" onClick={() => openBattery(b.code)}>{b.flight ? "Otvorený let" : "Vložiť do dronu"}</button>}
         </div>
       </article>)}{assets.filter(item=>kindFilter==="all"||item.kind===kindFilter).map(item=><button type="button" className={"card battery-state-card equipment-asset-card state-"+(item.status||"unknown")} key={item.code} onClick={()=>{setSelectedAsset(item.code);setAssetAction("");setShowMoreAssetActions(false);}}>
         <span className="battery-card-heading"><strong className="equipment-card-title">{item.kind==="drone"?<Drone size={16}/>:item.kind==="controller"?<Gamepad2 size={16}/>:item.kind==="charger"?<Zap size={16}/>:<Boxes size={16}/>} {item.code}</strong><span className="badge">{equipmentKindLabels[item.kind]}</span></span>
-        <span className="battery-card-details"><span className="battery-card-label muted">{item.assigned_member_name ? "Pridelené: " + item.assigned_member_name : item.loan_member_name ? loanStatus[item.loan_status] + ": " + item.loan_member_name : item.label}</span><span className={"badge equipment-status-badge state-"+(item.status||"unknown")}>{equipmentActionLabels[item.status]||"Bez záznamu"}</span></span>
+        <span className="battery-card-details"><span className="battery-card-label muted">{item.assigned_member_name ? "Pridelené: " + item.assigned_member_name : item.loan_member_name ? loanStatus[item.loan_status] + ": " + item.loan_member_name : item.label}</span><span className={"badge equipment-status-badge state-"+(item.status||"unknown")}>{item.flight ? "Otvorený let" : equipmentActionLabels[item.status]||"Bez záznamu"}</span></span>
       </button>)}</div>}
     {view === "cards" && items.length===0&&assets.filter(item=>kindFilter==="all"||item.kind===kindFilter).length===0 && <Empty icon={Battery}>Pre tento filter zatiaľ nie je zaevidované žiadne zariadenie.</Empty>}
     {selected && <Modal title={battery ? battery.code : "Batéria"} close={() => {setSelected(null); setAction(null);}}>
@@ -2154,15 +2227,19 @@ function Batteries({initialCode}) {
         <p className="muted">{battery.label}</p><p><span className={"badge battery-state-badge state-"+(battery.status||"unknown")}>{batteryStateLabels[battery.status] || "Neznámy stav"}</span></p>
         <p className="meta">{battery.status_at ? "Aktuálny stav od " + date(battery.status_at) : "Batéria zatiaľ nemá zaznamenaný aktuálny stav."}</p>
         <p className="meta">{battery.charges} evidovaných nabití</p>
-        <BatteryActionPicker action={action} status={battery.status} onAction={setAction}/>
+        <p className="meta"><span>Ukončené lety</span>: {battery.flights}</p>
+        <EquipmentFlightActions key={battery.code} item={battery} battery refresh={async () => {setAction(null); await load();}} />
+        <details className="section-space"><summary>Viac</summary>
+        <BatteryActionPicker action={action} status={battery.status} flight={battery.flight} onAction={setAction}/>
         {action && <Form label={"Zapísať · " + batteryLabels[action]} submit={async data => {
           await api("batteries/" + battery.code + "/events", "POST", {action, note: data.note});
-          setEvents(await api("batteries/" + battery.code + "/events")); setAction(null); await load();
-        }}><label>{action === "note" ? "Poznámka" : "Poznámka (voliteľná)"}<input name="note" maxLength="1000" required={action === "note"} placeholder={action === "used" ? "Pri akom úkone sa použila?" : ""} /></label></Form>}
+          setAction(null); await load();
+        }}><label>{action === "note" ? "Poznámka" : "Poznámka (voliteľná)"}<input name="note" maxLength="1000" required={action === "note"}  /></label></Form>}
+        </details>
         {history && <><h3 className="section-space">História</h3><ul className="timeline">{events.map(event => <li key={event.id}>
           <strong>{batteryLabels[event.action]}</strong><span className="meta">{date(event.created_at)} · {event.name}</span>
           {event.note && <p className="body small">{event.note}</p>}
-          {canDelete && <button type="button" className="danger battery-delete-event" onClick={async()=>{await deleteEvent(event);}}>Odstrániť záznam</button>}
+          {canDelete && !event.flight_id && <button type="button" className="danger battery-delete-event" onClick={async()=>{await deleteEvent(event);}}>Odstrániť záznam</button>}
         </li>)}</ul></>}
       </> : <p>Batéria sa načítava alebo sa nenašla.</p>}
     </Modal>}
@@ -2170,16 +2247,21 @@ function Batteries({initialCode}) {
       {can("equipment.assets.edit") && <EquipmentLabelEditor item={asset} refresh={load} />}
       <p>{asset.label}</p><p><span className="badge">{equipmentKindLabels[asset.kind]} · {equipmentActionLabels[asset.status]||"Bez záznamu"}</span></p>
       {asset.assigned_member_name&&<p className="member-assignment-current"><Boxes size={16}/>Pridelené používateľovi <strong>{asset.assigned_member_name}</strong></p>}
-      {equipmentActions[asset.kind].some(key => can(equipmentActionPermission(key)))&&<>
+      {asset.kind === "drone" && <>
+        <p className="meta"><span>Ukončené lety</span>: {asset.flights}</p>
+        <EquipmentFlightActions key={asset.code} item={asset} refresh={load} />
+      </>}
+      {(equipmentActions[asset.kind].some(key => can(equipmentActionPermission(key))) ||
+        (asset.kind === "drone" && ["drone", "read", "own", "accept", "return", "cancel"].some(key => can("equipment.loans." + key)))) && <>
         <div className="equipment-actions" aria-label="Rýchle úkony">{primaryEquipmentActions[asset.kind].filter(key => can(equipmentActionPermission(key))).map(key=><button key={key} type="button" className={assetAction===key?"primary":""} aria-pressed={assetAction===key} onClick={()=>setAssetAction(assetAction===key?"":key)}>{equipmentActionLabels[key]}</button>)}</div>
         <button type="button" className="battery-more-link text-button" aria-expanded={showMoreAssetActions} onClick={()=>{setShowMoreAssetActions(value=>!value);setAssetAction("");}}>Viac</button>
-        {showMoreAssetActions&&<label className="equipment-more-select">Ďalšie úkony<select value={assetAction} onChange={event=>setAssetAction(event.target.value)}><option value="">Vyber úkon</option>{equipmentActions[asset.kind].filter(key=>!primaryEquipmentActions[asset.kind].includes(key) && can(equipmentActionPermission(key))).map(key=><option key={key} value={key}>{equipmentActionLabels[key]}</option>)}</select></label>}
+        {showMoreAssetActions && equipmentActions[asset.kind].some(key => !primaryEquipmentActions[asset.kind].includes(key) && can(equipmentActionPermission(key))) && <label className="equipment-more-select">Ďalšie úkony<select value={assetAction} onChange={event=>setAssetAction(event.target.value)}><option value="">Vyber úkon</option>{equipmentActions[asset.kind].filter(key=>!primaryEquipmentActions[asset.kind].includes(key) && can(equipmentActionPermission(key))).map(key=><option key={key} value={key}>{equipmentActionLabels[key]}</option>)}</select></label>}
         {assetAction&&<Form key={asset.code+":"+assetAction} label={assetAction==="assigned"?"Priradiť vybavenie":"Zaznamenať úkon"} submit={async data=>{await api("equipment/assets/"+encodeURIComponent(asset.code)+"/events","POST",{action:assetAction,member_id:assetAction==="assigned"?Number(data.member_id):null,note:data.note});setAssetAction("");await load();}}>
           {assetAction==="assigned"&&<label>Prideliť používateľovi<select name="member_id" defaultValue="" required><option value="" disabled>Vyber člena</option>{assignmentMembers.map(member=><option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}
           <label>Poznámka<input name="note" maxLength="1000" placeholder="Nepovinná poznámka"/></label>
         </Form>}
       </>}
-      <EquipmentLoanPanel key={asset.code} asset={asset} refresh={load} />
+      {(asset.kind !== "drone" || showMoreAssetActions) && <EquipmentLoanPanel key={asset.code} asset={asset} refresh={load} />}
       {history && <><h3 className="section-space">História</h3><ul className="timeline">{assetEvents.map(event=><li key={event.id}><strong>{equipmentActionLabels[event.action]}{event.assigned_member_name?" · "+event.assigned_member_name:""}</strong><span className="meta">{date(event.created_at)} · {event.name}</span>{event.note&&<p className="body small">{event.note}</p>}</li>)}</ul></>}
     </>}</Modal>}
     {create && <Modal title="Pridať zariadenie" close={() => setCreate(false)}><label>Typ zariadenia<select value={newKind} onChange={event=>setNewKind(event.target.value)}><option value="battery">Batéria</option><option value="charger">Nabíjačka</option><option value="drone">Dron</option><option value="controller">Ovládač</option></select></label><Form label="Pridať zariadenie" submit={async data => {
@@ -2240,9 +2322,9 @@ function DrillLibrary() {
 }
 
 const equipmentKindLabels={controller:"Ovládač",drone:"Dron",charger:"Nabíjačka"};
-const equipmentActionLabels={assigned:"Pridelené",returned:"Vrátené",inspection:"Predletová kontrola",training:"Použitie na tréningu",fault:"Porucha",repair:"Oprava",maintenance:"Údržba",propeller_replacement:"Výmena vrtúľ",motor_replacement:"Výmena motorov",battery_check:"Kontrola batérie",retired:"Vyradené",note:"Poznámka"};
+const equipmentActionLabels={flight:"Ukončený let",assigned:"Pridelené",returned:"Vrátené",inspection:"Predletová kontrola",training:"Použitie na tréningu",fault:"Porucha",repair:"Oprava",maintenance:"Údržba",propeller_replacement:"Výmena vrtúľ",motor_replacement:"Výmena motorov",battery_check:"Kontrola batérie",retired:"Vyradené",note:"Poznámka"};
 const equipmentActions={drone:["assigned","returned","inspection","training","fault","repair","maintenance","propeller_replacement","motor_replacement","retired","note"],controller:["assigned","returned","inspection","training","fault","repair","maintenance","battery_check","retired","note"],charger:["assigned","returned","inspection","fault","repair","maintenance","retired","note"]};
-const primaryEquipmentActions={drone:["assigned","returned","inspection"],controller:["assigned","returned","inspection"],charger:["assigned","returned","inspection"]};
+const primaryEquipmentActions={drone:[],controller:["assigned","returned","inspection"],charger:["assigned","returned","inspection"]};
 
 function PlayerDevelopmentPage() {
   const can = useRight();
@@ -2735,7 +2817,7 @@ function ClubScanner({user,initialEvent,refresh}) {
   const [toast,setToast]=useState("");
   const [pendingMember,setPendingMember]=useState(null);
   const [newPrivateEvent,setNewPrivateEvent]=useState(false);
-  const [action,setAction]=useState("used");
+  const [action,setAction]=useState("");
   const [requestId,setRequestId]=useState(null);
   const [selectedBatteries,setSelectedBatteries]=useState([]),[batchRequestId,setBatchRequestId]=useState(null);
   const locked=useRef(false),mounted=useRef(true);
@@ -2772,13 +2854,20 @@ function ClubScanner({user,initialEvent,refresh}) {
       }else if(response.type==="charger"){
         setResult(response);setSelectedBatteries(response.batteries.filter(b=>!['damaged','retired','stored'].includes(b.status)).map(b=>b.code));setBatchRequestId(crypto.randomUUID());
       }else if(response.type==="equipment"){
-        setResult(response);setAction(response.kind==="drone"?"training":"assigned");
+        setResult(response);setAction("");
       }else{
-        setResult(response);setAction(response.status==="retired"?"note":response.status==="damaged"?"damaged":response.status==="stored"?"storage_exit":response.status==="charged"?"used":response.status==="in_drone"?"discharged":"used");setRequestId(crypto.randomUUID());
+        setResult(response);setAction("");setRequestId(crypto.randomUUID());
       }
     }catch(e){if(mounted.current){setResult(null);setError(e.message);}}
     finally{if(mounted.current)setBusy(false);locked.current=false;}
   }
+  async function updateScannedItem() {
+    const updated = await api("scan", "POST", {value:result.code});
+    setResult(updated);
+    setAction("");
+    await refresh();
+  }
+
   return <>
     {!running && <PageToolbar><div className="page-toolbar-row">
       <button className="primary page-primary" disabled={busy} onClick={()=>{locked.current=false;setError("");setRunning(true);}}><ScanLine size={18}/>Otvoriť kameru</button>
@@ -2839,37 +2928,48 @@ function ClubScanner({user,initialEvent,refresh}) {
     {result?.type==="equipment"&&<section className="card scan-result">
       <Drone size={26}/><h2>{result.code}</h2>
       {!result.exists?<><p>Zariadenie ešte nie je evidované.</p>{can("equipment.assets.create")?<Form label="Pridať zariadenie" submit={async data=>{
-        await api("equipment/assets","POST",{code:result.code,kind:result.kind,label:data.label});const updated=await api("scan","POST",{value:result.code});setResult(updated);setAction(result.kind==="drone"?"inspection":"assigned");await refresh();
+        await api("equipment/assets","POST",{code:result.code,kind:result.kind,label:data.label});const updated=await api("scan","POST",{value:result.code});setResult(updated);setAction("");await refresh();
       }}><label>Typ<input value={equipmentKindLabels[result.kind]} readOnly /></label><label>Označenie<input name="label" defaultValue={result.code} maxLength="120" required/></label></Form>:<p>Požiadaj trénera o zaevidovanie.</p>}</>:<>
         <p>{result.label}</p>{result.status&&<p><span className="badge">{equipmentActionLabels[result.status]}</span></p>}{result.status_at&&<p className="meta">Zaznamenané {date(result.status_at)}</p>}
+        {result.kind === "drone" && <EquipmentFlightActions key={result.code} item={result} refresh={updateScannedItem} />}
+        <details className="section-space"><summary>Viac</summary>
         {!saved&&equipmentActions[result.kind].some(key => can(equipmentActionPermission(key)))&&<Form label="Zaznamenať úkon" submit={async data=>{await api("equipment/assets/"+encodeURIComponent(result.code)+"/events","POST",{action,note:data.note,member_id:action==="assigned"?Number(data.member_id):null});const updated=await api("scan","POST",{value:result.code});setResult(updated);setSaved("Záznam bol uložený.");await refresh();}}>
           <label>Úkon<select value={can(equipmentActionPermission(action)) ? action : ""} required onChange={event=>setAction(event.target.value)}><option value="" disabled>Vyber úkon</option>{equipmentActions[result.kind].filter(key => can(equipmentActionPermission(key))).map(key=><option key={key} value={key}>{equipmentActionLabels[key]}</option>)}</select></label>
           {action === "assigned" && can("equipment.loans.assign") && <label>Člen<select name="member_id" required defaultValue=""><option value="">Vyber člena</option>{loanMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}
           <label>Poznámka<input name="note" maxLength="1000" placeholder="Nepovinná poznámka"/></label>
         </Form>}{saved&&<p className="success" role="status">{saved}</p>}
+        <EquipmentLoanPanel key={result.code} asset={result} refresh={updateScannedItem} />
+        </details>
       </>}
-      {result.exists && <EquipmentLoanPanel key={result.code} asset={result} refresh={async () => {setResult(await api("scan","POST",{value:result.code}));await refresh();}}/>}
       <button className="section-space" onClick={()=>{setResult(null);setSaved("");locked.current=false;setRunning(true);}}>Skenovať ďalší kód</button>
     </section>}
     {result?.type==="battery"&&<section className="card scan-result">
       <Battery size={26}/><h2>{result.code}</h2>
       {!result.exists?<><p>Batéria ešte nie je evidovaná.</p><Form label="Pridať batériu" submit={async data=>{
         setBusy(true);try{try{await api("batteries","POST",{code:result.code,label:data.label});}catch(e){if(e.status!==409)throw e;}
-          const updated=await api("scan","POST",{value:result.code});setResult(updated);setSaved("");setAction("used");await refresh();
+          const updated=await api("scan","POST",{value:result.code});setResult(updated);setSaved("");setAction("");setRequestId(crypto.randomUUID());await refresh();
         }finally{setBusy(false);}
       }}><label>Označenie batérie<input name="label" defaultValue={result.code} maxLength="120" required/></label></Form></>:<>
         <p>{result.label}</p><p><span className={"badge battery-state-badge state-"+(result.status||"unknown")}>{batteryStateLabels[result.status]||"Neznámy stav"}</span></p>
         {result.status_at&&<p className="meta">Stav od {date(result.status_at)}</p>}
         {result.status==="damaged"&&<p className="notice">Túto batériu nepoužívaj.</p>}
-        {!saved&&Object.keys(batteryLabels).some(key => can("equipment.battery." + key))&&<Form label="Uložiť záznam" submit={async data=>{
-          if (!can("equipment.battery." + action)) throw new Error("Vyber úkon.");
+        <EquipmentFlightActions key={result.code} item={result} battery refresh={updateScannedItem} />
+        <details className="section-space"><summary>Viac</summary>
+        {!saved && <>
+        <BatteryActionPicker action={action} status={result.status} flight={result.flight} onAction={value => {
+          setAction(value);
+          setRequestId(crypto.randomUUID());
+        }} />
+        {action && <Form label="Uložiť záznam" submit={async data=>{
+          if (!action || !can("equipment.battery." + action)) throw new Error("Vyber úkon.");
           setBusy(true);try{await api("batteries/"+result.code+"/events","POST",{action,note:data.note,request_id:requestId});
             const updated=await api("scan","POST",{value:result.code});setSaved("Záznam bol uložený.");setResult(updated);await refresh();
           }finally{setBusy(false);}
         }}>
-          <p className="small muted">Úkon</p><BatteryActionPicker action={action} status={result.status} onAction={value=>{setAction(value);setRequestId(crypto.randomUUID());}}/>
-          <label>{action==="note"?"Poznámka":"Poznámka (voliteľná)"}<input name="note" maxLength="1000" required={action==="note"} placeholder={action==="used"?"Pri akom úkone sa použila?":""}/></label>
+          <label>{action==="note"?"Poznámka":"Poznámka (voliteľná)"}<input name="note" maxLength="1000" required={action==="note"} /></label>
         </Form>}
+        </>}
+        </details>
       </>}
       {saved&&<p className="success" role="status">{saved}</p>}
       <button className="section-space" onClick={()=>{setResult(null);setSaved("");locked.current=false;setRunning(true);}}>Skenovať ďalší kód</button>

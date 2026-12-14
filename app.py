@@ -2551,6 +2551,84 @@ class Battery(BaseModel):
     label: Short
 
 
+class FlightFinish(BaseModel):
+    discharged: bool = True
+
+
+class FlightStart(BaseModel):
+    source_code: Code | EquipmentCode
+    scanned_code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+    request_id: UUID
+
+
+def active_flight(conn, code):
+    return conn.execute(
+        """SELECT id, drone_code, battery_code, started_at FROM equipment_flights
+        WHERE ended_at IS NULL AND (drone_code=%s OR battery_code=%s)""", (code, code),
+    ).fetchone()
+
+
+@api.post("/equipment/flights")
+def start_equipment_flight(data: FlightStart, conn: DB, user: User):
+    source_kind, source = scan_value(data.source_code)
+    scanned_kind, scanned = scan_value(data.scanned_code)
+    codes = {source_kind: source, scanned_kind: scanned}
+    if set(codes) != {"drone", "battery"}:
+        raise HTTPException(422, "Naskenuj jednu batériu a jeden dron.")
+    drone_code, battery_code = codes["drone"], codes["battery"]
+
+    # Every start locks the drone first and the battery second.
+    drone = lock_asset(conn, drone_code)
+    if drone["kind"] != "drone":
+        raise HTTPException(422, "Naskenovaný kód nepatrí dronu.")
+    if not conn.execute("SELECT 1 FROM batteries WHERE code=%s FOR UPDATE", (battery_code,)).fetchone():
+        raise HTTPException(404, "Batéria sa nenašla.")
+    previous = conn.execute("SELECT * FROM equipment_flights WHERE request_id=%s", (data.request_id,)).fetchone()
+    if previous:
+        if (previous["drone_code"], previous["battery_code"], previous["started_by"]) != (drone_code, battery_code, user["id"]):
+            raise HTTPException(409, "Identifikátor záznamu už bol použitý.")
+        return {"ok": True, "id": previous["id"], "ended_at": previous["ended_at"]}
+    if active_flight(conn, drone_code) or active_flight(conn, battery_code):
+        raise HTTPException(409, "Dron alebo batéria už má otvorený let.")
+
+    drone_state = conn.execute("""SELECT action FROM equipment_events WHERE code=%s
+        AND action NOT IN ('note','assigned','returned') ORDER BY id DESC LIMIT 1""", (drone_code,)).fetchone()
+    if drone_state and drone_state["action"] in {"fault", "retired"}:
+        raise HTTPException(409, "Dron s poruchou alebo vyradený dron nemožno použiť na let.")
+    battery_state = conn.execute("""SELECT action FROM battery_events WHERE code=%s
+        AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired')
+        ORDER BY id DESC LIMIT 1""", (battery_code,)).fetchone()
+    if not battery_state or battery_state["action"] != "charged":
+        raise HTTPException(409, "Na let možno použiť iba nabitú batériu.")
+
+    flight = conn.execute("""INSERT INTO equipment_flights(request_id, drone_code, battery_code, started_by)
+        VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id, started_at""",
+        (data.request_id, drone_code, battery_code, user["id"]),
+    ).fetchone()
+    if not flight:
+        raise HTTPException(409, "Let sa nepodarilo založiť, obnov stav zariadenia.")
+    conn.execute("""INSERT INTO battery_events(code, actor_id, action, note, flight_id, created_at)
+        VALUES (%s,%s,'used',%s,%s,%s)""", (battery_code, user["id"], drone_code, flight["id"], flight["started_at"]))
+    return {"ok": True, "id": flight["id"], "ended_at": None}
+
+
+@api.post("/equipment/flights/{flight_id}/finish")
+def finish_equipment_flight(flight_id: int, data: FlightFinish, conn: DB, user: User):
+    flight = conn.execute("SELECT battery_code FROM equipment_flights WHERE id=%s", (flight_id,)).fetchone()
+    if not flight:
+        raise HTTPException(404, "Let sa nenašiel.")
+    conn.execute("SELECT 1 FROM batteries WHERE code=%s FOR UPDATE", (flight["battery_code"],))
+    ended = conn.execute("""UPDATE equipment_flights SET ended_at=clock_timestamp(), ended_by=%s
+        WHERE id=%s AND ended_at IS NULL RETURNING battery_code, drone_code, ended_at""", (user["id"], flight_id),
+    ).fetchone()
+    if ended:
+        action = "discharged" if data.discharged else "unknown"
+        conn.execute("""INSERT INTO battery_events(code, actor_id, action, note, flight_id, created_at)
+            VALUES (%s,%s,%s,%s,%s,%s)""",
+            (ended["battery_code"], user["id"], action, ended["drone_code"], flight_id, ended["ended_at"]))
+    return {"ok": True}
+
+
 class BatteryEvent(BaseModel):
     request_id: UUID | None = None
     action: Literal["used", "charged", "discharged", "stored", "storage_exit", "damaged", "retired", "note"]
@@ -2562,12 +2640,15 @@ def batteries(conn: DB, _user: User):
     return conn.execute(
         """SELECT b.*,
         (SELECT CASE WHEN action='used' THEN 'in_drone' ELSE action END FROM battery_events WHERE code=b.code
-          AND action IN ('used','charged','discharged','stored','storage_exit','damaged','retired')
+          AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired')
           ORDER BY id DESC LIMIT 1) AS status,
         (SELECT created_at FROM battery_events WHERE code=b.code
-          AND action IN ('used','charged','discharged','stored','storage_exit','damaged','retired')
+          AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired')
           ORDER BY id DESC LIMIT 1) AS status_at,
-        (SELECT count(*) FROM battery_events WHERE code=b.code AND action='charged') AS charges
+        (SELECT count(*) FROM battery_events WHERE code=b.code AND action='charged') AS charges,
+        (SELECT json_build_object('id', f.id, 'drone_code', f.drone_code, 'battery_code', f.battery_code, 'started_at', f.started_at)
+         FROM equipment_flights f WHERE f.battery_code=b.code AND f.ended_at IS NULL) AS flight,
+        (SELECT count(*) FROM equipment_flights f WHERE f.battery_code=b.code AND f.ended_at IS NOT NULL) AS flights
         FROM batteries b ORDER BY b.code"""
     ).fetchall()
 
@@ -2578,7 +2659,7 @@ def battery_timeline(end: CalendarDate, conn: DB, _user: User):
         raise HTTPException(422, "Neplatný dátum.")
     start = datetime.combine(end, datetime.min.time(), tzinfo=CLUB_ZONE)
     return conn.execute(
-        """SELECT e.id,e.code,e.action,e.note,e.created_at,
+        """SELECT e.id,e.code,e.action,e.note,e.created_at,e.flight_id,
         CASE WHEN m.role='superadmin' THEN 'admin'
         ELSE COALESCE(m.name, 'Odstránený účet') END AS name
         FROM battery_events e LEFT JOIN members m ON m.id=e.actor_id
@@ -2600,7 +2681,7 @@ def add_battery(data: Battery, conn: DB, _staff: User):
 @api.get("/batteries/{code}/events")
 def events(code: Code, conn: DB, _user: User):
     return conn.execute(
-        """SELECT e.id,e.code,e.action,e.note,e.created_at,e.request_id,
+        """SELECT e.id,e.code,e.action,e.note,e.created_at,e.request_id,e.flight_id,
         CASE WHEN m.role<>'superadmin' THEN e.actor_id END AS actor_id,
         CASE WHEN m.role='superadmin' THEN 'admin'
         ELSE COALESCE(m.name, 'Odstránený účet') END AS name
@@ -2611,7 +2692,7 @@ def events(code: Code, conn: DB, _user: User):
 
 @api.delete("/batteries/{code}/events/{event_id}")
 def delete_battery_event(code: Code, event_id: int, conn: DB, user: User):
-    result = conn.execute("DELETE FROM battery_events WHERE code=%s AND id=%s", (code, event_id))
+    result = conn.execute("DELETE FROM battery_events WHERE code=%s AND id=%s AND flight_id IS NULL", (code, event_id))
     if not result.rowcount:
         raise HTTPException(404, "Záznam sa nenašiel.")
     return {"ok": True}
@@ -2628,7 +2709,11 @@ def add_event(code: Code, data: BatteryEvent, conn: DB, user: User):
             if (previous["code"],previous["actor_id"],previous["action"],previous["note"]) != (code,user["id"],data.action,data.note):
                 raise HTTPException(409, "Identifikátor záznamu už bol použitý.")
             return {"ok": True}
-    last = conn.execute("SELECT CASE WHEN action='used' THEN 'in_drone' ELSE action END AS action FROM battery_events WHERE code=%s AND action IN ('used','charged','discharged','stored','storage_exit','damaged','retired') ORDER BY id DESC LIMIT 1",
+    if data.action == "used":
+        raise HTTPException(409, "Vloženie batérie zapíš spárovaním s dronom.")
+    if data.action != "note" and active_flight(conn, code):
+        raise HTTPException(409, "Najprv ukonči let.")
+    last = conn.execute("SELECT CASE WHEN action='used' THEN 'in_drone' ELSE action END AS action FROM battery_events WHERE code=%s AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired') ORDER BY id DESC LIMIT 1",
                         (code,)).fetchone()
     status = last["action"] if last else None
     if (status == "retired" and data.action != "note") or (status == "damaged" and data.action not in {"damaged", "retired", "note"}):
@@ -2670,6 +2755,9 @@ class EquipmentEventInput(BaseModel):
 def equipment_assets(conn: DB, _user: User):
     return conn.execute(
         """SELECT a.code,a.kind,a.label,a.created_at,e.action AS status,e.created_at AS status_at,
+        (SELECT json_build_object('id', f.id, 'drone_code', f.drone_code, 'battery_code', f.battery_code, 'started_at', f.started_at)
+         FROM equipment_flights f WHERE f.drone_code=a.code AND f.ended_at IS NULL) AS flight,
+        (SELECT count(*) FROM equipment_flights f WHERE f.drone_code=a.code AND f.ended_at IS NOT NULL) AS flights,
         CASE WHEN %s OR (%s AND c.member_id=%s) THEN m.name END AS assigned_member_name,
         l.status AS loan_status,
         CASE WHEN %s OR (%s AND l.member_id=%s) THEN borrower.name END AS loan_member_name
@@ -2702,9 +2790,9 @@ def equipment_asset_events(code: EquipmentCode, conn: DB, _user: User):
         """SELECT e.id,e.code,e.action,e.note,e.created_at,
         CASE WHEN actor.role='superadmin' THEN 'admin' ELSE COALESCE(actor.name,'Odstránený účet') END AS name,
         CASE WHEN %s OR (%s AND e.member_id=%s) THEN assigned.name END AS assigned_member_name
-        FROM equipment_events e LEFT JOIN members actor ON actor.id=e.actor_id
+        FROM equipment_activity_events e LEFT JOIN members actor ON actor.id=e.actor_id
         LEFT JOIN members assigned ON assigned.id=e.member_id
-        WHERE e.code=%s ORDER BY e.id DESC LIMIT 100""",
+        WHERE e.code=%s ORDER BY e.created_at DESC,e.id DESC LIMIT 100""",
         (access.allows(_user, "equipment.loans.read"), access.allows(_user, "equipment.loans.own"), _user["id"], code),
     ).fetchall()
 
@@ -2717,6 +2805,8 @@ def add_equipment_event(code: EquipmentCode, data: EquipmentEventInput, conn: DB
     asset = conn.execute("SELECT kind FROM equipment_assets WHERE code=%s FOR UPDATE", (code,)).fetchone()
     if not asset:
         raise HTTPException(404, "Zariadenie sa nenašlo.")
+    if data.action in {"retired", "fault", "repair", "maintenance", "propeller_replacement", "motor_replacement"} and active_flight(conn, code):
+        raise HTTPException(409, "Najprv ukonči let.")
     if data.action in {"propeller_replacement", "motor_replacement"} and asset["kind"] != "drone":
         raise HTTPException(422, "Výmena vrtúľ alebo motorov sa eviduje iba pri dronoch.")
     if data.action == "battery_check" and asset["kind"] != "controller":
@@ -2849,7 +2939,7 @@ def scan_value(value):
         if (link.scheme,link.netloc,link.path.rstrip('/')) != (url.scheme,url.netloc,PREFIX):
             raise HTTPException(422,'Kód nepatrí tomuto klubu.')
         parameters=parse_qs(link.fragment)
-        value=parameters.get('battery',[''])[0]
+        value=(parameters.get('equipment') or parameters.get('drone') or parameters.get('battery') or [''])[0]
 
     value=value.strip()
     # ZXing may expose the Code 128 symbology identifier (]C1) and FNC1 as
@@ -2953,9 +3043,11 @@ def scan(data:ScanRequest, conn:DB, user:User):
         batteries=conn.execute(
             """SELECT b.code,b.label,
             (SELECT CASE WHEN action='used' THEN 'in_drone' ELSE action END FROM battery_events
-              WHERE code=b.code AND action IN ('used','charged','discharged','stored','storage_exit','damaged','retired')
+              WHERE code=b.code AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired')
               ORDER BY id DESC LIMIT 1) AS status
-            FROM batteries b ORDER BY b.code"""
+            FROM batteries b WHERE NOT EXISTS (
+                SELECT 1 FROM equipment_flights f WHERE f.battery_code=b.code AND f.ended_at IS NULL
+            ) ORDER BY b.code"""
         ).fetchall()
         asset = conn.execute("""SELECT a.code,a.kind,a.label,l.status AS loan_status
             FROM equipment_assets a LEFT JOIN equipment_loans l ON l.code=a.code AND l.status IN ('pending','accepted')
@@ -2976,14 +3068,15 @@ def scan(data:ScanRequest, conn:DB, user:User):
         return {'type':'equipment','exists':bool(asset),'code':code,
                 'kind':asset['kind'] if asset else kind,'label':asset['label'] if asset else code,
                 'status':asset['status'] if asset else None,'status_at':asset['status_at'] if asset else None,
-                'loan_status':asset['loan_status'] if asset else None}
+                'loan_status':asset['loan_status'] if asset else None,
+                'flight':active_flight(conn, code) if asset and asset['kind']=='drone' else None}
     if kind=='battery':
         battery=conn.execute(
             """SELECT b.*,(SELECT CASE WHEN action='used' THEN 'in_drone' ELSE action END FROM battery_events WHERE code=b.code
-              AND action IN ('used','charged','discharged','stored','storage_exit','damaged','retired')
+              AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired')
               ORDER BY id DESC LIMIT 1) AS status,
               (SELECT created_at FROM battery_events WHERE code=b.code
-              AND action IN ('used','charged','discharged','stored','storage_exit','damaged','retired')
+              AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired')
               ORDER BY id DESC LIMIT 1) AS status_at
             FROM batteries b WHERE b.code=%s""",(code,),
         ).fetchone()
@@ -2991,7 +3084,7 @@ def scan(data:ScanRequest, conn:DB, user:User):
             if not access.allows(user, "equipment.assets.create"):
                 raise HTTPException(404,'Batéria nie je evidovaná. Požiadaj trénera o jej pridanie.')
             return {'type':'battery','exists':False,'code':code}
-        return {'type':'battery','exists':True,**battery}
+        return {'type':'battery','exists':True,**battery,'flight':active_flight(conn, code)}
     require(user, "scanner.codes.member")
     # Match the same locking order as attendance edits and event deletion.
     if data.event_id is not None:
@@ -3038,9 +3131,12 @@ def charge_batteries(data:BatteryChargeBatch,conn:DB,user:User):
     found=conn.execute("SELECT code FROM batteries WHERE code=ANY(%s) ORDER BY code FOR UPDATE",(codes,)).fetchall()
     if len(found)!=len(codes):
         raise HTTPException(404,'Jedna alebo viaceré vybrané batérie sa nenašli.')
+    if conn.execute("""SELECT 1 FROM equipment_flights
+        WHERE battery_code=ANY(%s) AND ended_at IS NULL LIMIT 1""", (codes,)).fetchone():
+        raise HTTPException(409, "Najprv ukonči let.")
     states=conn.execute(
         """SELECT DISTINCT ON (code) code,action FROM battery_events
-        WHERE code=ANY(%s) AND action IN ('used','charged','discharged','stored','storage_exit','damaged','retired')
+        WHERE code=ANY(%s) AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired')
         ORDER BY code,id DESC""",(codes,),
     ).fetchall()
     blocked=[row['code'] for row in states if row['action'] in {'damaged','retired','stored'}]

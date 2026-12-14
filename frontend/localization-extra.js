@@ -644,3 +644,53 @@ Object.assign(ukrainianExtra, {
   "Zatiaľ nemáš žiadne návrhy tréningov.": "Ви ще не подали жодної пропозиції тренування.",
   "Ostatní účastníci zatiaľ nepridali žiadne návrhy.": "Інші учасники ще не подали пропозицій."
 });
+
+Object.assign(englishExtra, {
+  "Naskenuj dron": "Scan the drone",
+  "Naskenuj batériu": "Scan the battery",
+  "Spárovať na let": "Pair for flight",
+  "Vložiť do dronu": "Insert into drone",
+  "Vložiť batériu": "Insert battery",
+  "Otvorený let": "Active flight",
+  "Ukončiť let": "End flight",
+  "Ukončený let": "Completed flight",
+  "Ukončené lety": "Completed flights",
+  "Označiť ako nabitú": "Mark as charged",
+  "Naskenuj jednu batériu a jeden dron.": "Scan one battery and one drone.",
+  "Naskenovaný kód nepatrí dronu.": "The scanned code isn't a drone code.",
+  "Dron alebo batéria už má otvorený let.": "The drone or battery is already in an active flight.",
+  "Dron s poruchou alebo vyradený dron nemožno použiť na let.": "Faulty or retired drones cannot be used for a flight.",
+  "Na let možno použiť iba nabitú batériu.": "Only a charged battery can be used for a flight.",
+  "Let sa nepodarilo založiť, obnov stav zariadenia.": "Could not start the flight. Refresh the device status.",
+  "Let sa nenašiel.": "Flight not found.",
+  "Vloženie batérie zapíš spárovaním s dronom.": "Pair the battery with a drone to log its use.",
+  "Najprv ukonči let.": "End the flight first."
+});
+
+Object.assign(ukrainianExtra, {
+  "Naskenuj dron": "Відскануйте дрон",
+  "Naskenuj batériu": "Відскануйте акумулятор",
+  "Spárovať na let": "З’єднати для польоту",
+  "Vložiť do dronu": "Вставити в дрон",
+  "Vložiť batériu": "Вставити акумулятор",
+  "Otvorený let": "Активний політ",
+  "Ukončiť let": "Завершити політ",
+  "Ukončený let": "Завершений політ",
+  "Ukončené lety": "Завершені польоти",
+  "Označiť ako nabitú": "Позначити як заряджений",
+  "Naskenuj jednu batériu a jeden dron.": "Відскануйте один акумулятор і один дрон.",
+  "Naskenovaný kód nepatrí dronu.": "Відсканований код не належить дрону.",
+  "Dron alebo batéria už má otvorený let.": "Дрон або акумулятор уже використовується в активному польоті.",
+  "Dron s poruchou alebo vyradený dron nemožno použiť na let.": "Несправний або списаний дрон не можна використовувати для польоту.",
+  "Na let možno použiť iba nabitú batériu.": "Для польоту можна використовувати лише заряджений акумулятор.",
+  "Let sa nepodarilo založiť, obnov stav zariadenia.": "Не вдалося почати політ. Оновіть стан пристрою.",
+  "Let sa nenašiel.": "Політ не знайдено.",
+  "Vloženie batérie zapíš spárovaním s dronom.": "Щоб записати використання акумулятора, з’єднайте його з дроном.",
+  "Najprv ukonči let.": "Спочатку завершіть політ."
+});
+
+Object.assign(englishExtra, {"Let bol ukončený.":"Flight completed.", "Batéria je označená ako nabitá.":"Battery marked as charged."});
+Object.assign(ukrainianExtra, {"Let bol ukončený.":"Політ завершено.", "Batéria je označená ako nabitá.":"Акумулятор позначено як заряджений."});
+
+Object.assign(englishExtra, {"Batéria vybitá":"Battery discharged"});
+Object.assign(ukrainianExtra, {"Batéria vybitá":"Акумулятор розряджений"});

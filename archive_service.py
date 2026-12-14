@@ -112,7 +112,7 @@ def report_data(conn, kind, begin, end):
         """, (dates[1], dates[0])).fetchall()
         events = conn.execute("""
             SELECT e.code, a.label, e.action, e.created_at, m.name
-            FROM equipment_events e JOIN equipment_assets a USING(code)
+            FROM equipment_activity_events e JOIN equipment_assets a USING(code)
             LEFT JOIN members m ON m.id=e.member_id
             WHERE e.created_at >= %s AND e.created_at < %s
             UNION ALL
@@ -342,14 +342,14 @@ def render_report(conn, kind, begin, end, output):
             return item["code"], item["label"]
 
         def battery_row(item):
-            return (*identity(item), count(item, "charged"), count(item, "discharged"), count(item, "used"),
+            return (*identity(item), count(item, "charged"), count(item, "discharged"), count(item, "unknown"), count(item, "used"),
                     cycle_counts.get(item["code"], 0),
                     details(item, ("damaged", "Poškodenia"), ("retired", "Vyradenia")),
                     details(item, ("stored", "Uskladnenia"), ("storage_exit", "Výdaje zo skladu")),
                     count(item, "note"))
 
         def drone_row(item):
-            return (*identity(item), count(item, "training"), count(item, "inspection"), count(item, "fault"),
+            return (*identity(item), count(item, "flight"), count(item, "training"), count(item, "inspection"), count(item, "fault"),
                     count(item, "repair"), count(item, "maintenance"),
                     details(item, ("propeller_replacement", "Výmeny vrtúľ"), ("motor_replacement", "Výmeny motorov")),
                     details(item, ("assigned", "Pridelenia"), ("returned", "Vrátenia")),
@@ -368,12 +368,12 @@ def render_report(conn, kind, begin, end, output):
                     details(item, ("retired", "Vyradenia"), ("note", "Poznámky")))
 
         tables = {
-            "battery": ("Batérie", ["Kód", "Označenie", "Nabité", "Vybité", "Použité", "Cykly*",
+            "battery": ("Batérie", ["Kód", "Označenie", "Nabité", "Vybité", "Neznámy stav", "Použité", "Cykly*",
                                      "Poškodenia / vyradenia", "Skladové úkony", "Poznámky"],
-                        [55, 140, 50, 50, 50, 50, 105, 90, 130], battery_row),
-            "drone": ("Drony", ["Kód", "Označenie", "Tréningy", "Kontroly", "Poruchy", "Opravy",
+                        [55, 115, 46, 46, 55, 46, 46, 100, 89, 127], battery_row),
+            "drone": ("Drony", ["Kód", "Označenie", "Lety", "Tréningy", "Kontroly", "Poruchy", "Opravy",
                                  "Údržba", "Výmeny", "Pridelenia / vrátenia", "Vyradenia / poznámky"],
-                      [55, 130, 58, 58, 55, 55, 58, 90, 95, 115], drone_row),
+                      [55, 100, 38, 51, 53, 49, 49, 55, 90, 95, 115], drone_row),
             "controller": ("Ovládače", ["Kód", "Označenie", "Tréningy", "Kontroly", "Poruchy", "Opravy / údržba",
                                         "Pridelenia / vrátenia", "Vyradenia / poznámky"],
                            [55, 130, 58, 65, 58, 105, 110, 150], controller_row),

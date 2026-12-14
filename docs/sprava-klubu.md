@@ -31,6 +31,8 @@ Pri zápise kamerou otvoriť **Skenovať dochádzku** a vybrať dátum a udalos�
 
 ## Evidencia vybavenia
 
+**Zápis letu.** Najprv možno naskenovať nabitú batériu a zvoliť **Vložiť do dronu**, alebo naskenovať voľný dron a zvoliť **Vložiť batériu**. Kamera sa otvorí na naskenovanie druhého zariadenia. Po lete stačí naskenovať jeden zo spárovaných štítkov a vybrať **Ukončiť let**. Pri ukončení letu je predvolene zaškrtnuté políčko **Batéria vybitá**. Po odškrtnutí sa batérii zapíše **Neznámy stav**. Dronu pribudne jeden let v oboch prípadoch. Priradenie sa tým skončí. Nabitie sa zapisuje samostatne po nabití batérie. Ostatné úkony sú pod **Viac**.
+
 **Pridať zariadenie** umožňuje vybrať typ ručne alebo ho odvodiť zo štítku. Typ musí zodpovedať predpone [kódu vybavenia](pouzivatelska-prirucka.md#vybavenie-a-skener) s dvomi až šiestimi číslicami. Neznámy kód zo skenera môže založiť používateľ s právom na pridávanie. Časová os sumarizuje úkony podľa dňa a umožňuje otvorenie detailu.
 
 | Oblasť | Záznamy |
