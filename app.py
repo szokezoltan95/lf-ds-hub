@@ -182,6 +182,7 @@ async def lifespan(_app):
         seed_access_control(conn)
         conn.execute((ROOT / "permissions_schema.sql").read_text(), prepare=False)
         access.migrate(conn)
+        access.migrate_equipment_loans(conn)
         account = conn.execute(
             "SELECT id, name, password_hash FROM members WHERE role='superadmin' FOR UPDATE"
         ).fetchone()
@@ -711,8 +712,9 @@ def members(conn: DB, _user: User):
             SELECT a.code,a.kind,a.label,'assigned' AS custody FROM equipment_assets a
             JOIN equipment_current_assignment c ON c.code=a.code AND c.action='assigned' AND c.member_id=m.id
             UNION ALL
-            SELECT a.code,a.kind,a.label,l.status FROM equipment_assets a
-            JOIN equipment_loans l ON l.code=a.code AND l.member_id=m.id AND l.status IN ('pending','accepted')
+            SELECT l.code,COALESCE(a.kind,'battery'),COALESCE(a.label,b.label),l.status FROM equipment_loans l
+            LEFT JOIN equipment_assets a ON a.code=l.asset_code LEFT JOIN batteries b ON b.code=l.battery_code
+            WHERE l.member_id=m.id AND l.status IN ('pending','accepted')
           ) items
         ), '[]'::jsonb) ELSE '[]'::jsonb END AS equipment
         FROM members m WHERE role IN ('member','coach') ORDER BY name,id""",
@@ -2648,8 +2650,12 @@ def batteries(conn: DB, _user: User):
         (SELECT count(*) FROM battery_events WHERE code=b.code AND action='charged') AS charges,
         (SELECT json_build_object('id', f.id, 'drone_code', f.drone_code, 'battery_code', f.battery_code, 'started_at', f.started_at)
          FROM equipment_flights f WHERE f.battery_code=b.code AND f.ended_at IS NULL) AS flight,
-        (SELECT count(*) FROM equipment_flights f WHERE f.battery_code=b.code AND f.ended_at IS NOT NULL) AS flights
-        FROM batteries b ORDER BY b.code"""
+        (SELECT count(*) FROM equipment_flights f WHERE f.battery_code=b.code AND f.ended_at IS NOT NULL) AS flights,
+        l.status AS loan_status,
+        CASE WHEN %s OR (%s AND l.member_id=%s) THEN borrower.name END AS loan_member_name
+        FROM batteries b LEFT JOIN equipment_loans l ON l.code=b.code AND l.status IN ('pending','accepted')
+        LEFT JOIN members borrower ON borrower.id=l.member_id ORDER BY b.code""",
+        (access.allows(_user, "equipment.loans.read"), access.allows(_user, "equipment.loans.own"), _user["id"]),
     ).fetchall()
 
 
@@ -2711,6 +2717,10 @@ def add_event(code: Code, data: BatteryEvent, conn: DB, user: User):
             return {"ok": True}
     if data.action == "used":
         raise HTTPException(409, "Vloženie batérie zapíš spárovaním s dronom.")
+    if data.action in {"retired", "stored"} and conn.execute(
+        "SELECT 1 FROM equipment_loans WHERE code=%s AND status IN ('pending','accepted')", (code,),
+    ).fetchone():
+        raise HTTPException(409, "Zariadenie má otvorenú zápožičku.")
     if data.action != "note" and active_flight(conn, code):
         raise HTTPException(409, "Najprv ukonči let.")
     last = conn.execute("SELECT CASE WHEN action='used' THEN 'in_drone' ELSE action END AS action FROM battery_events WHERE code=%s AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired') ORDER BY id DESC LIMIT 1",
@@ -2755,6 +2765,7 @@ class EquipmentEventInput(BaseModel):
 def equipment_assets(conn: DB, _user: User):
     return conn.execute(
         """SELECT a.code,a.kind,a.label,a.created_at,e.action AS status,e.created_at AS status_at,
+        pair.partner_code,pair.source AS pair_source,c.code IS NOT NULL AS is_assigned,
         (SELECT json_build_object('id', f.id, 'drone_code', f.drone_code, 'battery_code', f.battery_code, 'started_at', f.started_at)
          FROM equipment_flights f WHERE f.drone_code=a.code AND f.ended_at IS NULL) AS flight,
         (SELECT count(*) FROM equipment_flights f WHERE f.drone_code=a.code AND f.ended_at IS NOT NULL) AS flights,
@@ -2767,7 +2778,8 @@ def equipment_assets(conn: DB, _user: User):
         ) e ON true LEFT JOIN equipment_current_assignment c ON c.code=a.code AND c.action='assigned'
         LEFT JOIN members m ON m.id=c.member_id
         LEFT JOIN equipment_loans l ON l.code=a.code AND l.status IN ('pending','accepted')
-        LEFT JOIN members borrower ON borrower.id=l.member_id ORDER BY a.kind,a.code""",
+        LEFT JOIN members borrower ON borrower.id=l.member_id
+        LEFT JOIN equipment_pairs pair ON pair.code=a.code ORDER BY a.kind,a.code""",
         (access.allows(_user, "equipment.loans.read"), access.allows(_user, "equipment.loans.own"), _user["id"],
          access.allows(_user, "equipment.loans.read"), access.allows(_user, "equipment.loans.own"), _user["id"]),
     ).fetchall()
@@ -2865,7 +2877,7 @@ def edit_battery(code: Code, data: EquipmentLabel, conn: DB, _user: User):
 
 @api.get("/equipment/loan-members")
 def loan_members(conn: DB, user: User):
-    require(user, *("equipment.loans." + key for key in ("assign", "drone", "controller", "charger")))
+    require(user, *("equipment.loans." + key for key in ("assign", "drone", "controller", "charger", "battery")))
     return conn.execute("""SELECT id,name FROM members WHERE active AND password_hash IS NOT NULL
         AND role IN ('member','coach') ORDER BY name,id""").fetchall()
 
@@ -2887,43 +2899,237 @@ def lock_asset(conn, code):
     return asset
 
 
-@api.post("/equipment/assets/{code}/loans")
-def create_equipment_loan(code: EquipmentCode, data: EquipmentLoanInput, conn: DB, user: User):
-    asset = lock_asset(conn, code)
-    require(user, "equipment.loans." + asset["kind"])
-    custody = conn.execute("SELECT action FROM equipment_current_assignment WHERE code=%s", (code,)).fetchone()
-    if custody and custody["action"] in {"assigned", "retired"}:
-        raise HTTPException(409, "Zariadenie je pridelené alebo vyradené.")
+LoanKind = Literal["drone", "controller", "battery", "charger"]
+LoanCode = Code | EquipmentCode
+LOAN_KINDS = ("drone", "controller", "battery", "charger")
+
+
+class LoanRequestInput(BaseModel):
+    quantities: dict[LoanKind, Annotated[int, Field(gt=0)]] = Field(min_length=1)
+    due_at: AwareDatetime | None = None
+    note: Note = ""
+
+
+class LoanIssueInput(BaseModel):
+    member_id: int = Field(gt=0)
+    codes: list[LoanCode] = Field(min_length=1)
+    request_id: int | None = Field(default=None, gt=0)
+    due_at: AwareDatetime | None = None
+    note: Note = ""
+
+
+class LoanBatchAction(BaseModel):
+    action: Literal["accept", "return", "cancel", "reject", "withdraw"]
+    codes: list[LoanCode] = Field(default_factory=list)
+
+
+class EquipmentPairInput(BaseModel):
+    action: Literal["pair", "unpair", "default"]
+    partner_code: EquipmentCode | None = None
+
+
+def loan_date(due_at):
+    if due_at and due_at <= datetime.now(timezone.utc):
+        raise HTTPException(422, "Termín vrátenia musí byť v budúcnosti.")
+
+
+def lock_loan_batch(conn, batch_id):
+    batch = conn.execute("SELECT * FROM equipment_loan_batches WHERE id=%s FOR UPDATE", (batch_id,)).fetchone()
+    if not batch:
+        raise HTTPException(404, "Zápožička sa nenašla.")
+    return batch
+
+
+def lock_loan_inventory(conn, codes):
+    # Match the order of the flight workflow: other equipment before batteries.
+    assets = {}
+    for code in sorted(codes, key=lambda value: (value.startswith("LF-B"), value)):
+        if code.startswith("LF-B"):
+            if not conn.execute("SELECT 1 FROM batteries WHERE code=%s FOR UPDATE", (code,)).fetchone():
+                raise HTTPException(404, "Batéria sa nenašla.")
+            assets[code] = "battery"
+        else:
+            assets[code] = lock_asset(conn, code)["kind"]
+    return assets
+
+
+@api.get("/equipment/loans")
+def loan_overview(conn: DB, user: User):
+    require(user, *("equipment.loans." + key for key in
+                    ("own", "request", "review", "read", "accept", "return", "cancel", *LOAN_KINDS)))
+    can_review = access.allows(user, "equipment.loans.review")
+    can_read = can_review or any(access.allows(user, "equipment.loans." + key) for key in ("read", "return", "cancel"))
+    return conn.execute("""
+        SELECT b.id,b.member_id,b.created_at,b.due_at,b.requested,b.note,b.status,m.name AS member_name,
+            items.rows AS items
+        FROM equipment_loan_batches b LEFT JOIN members m ON m.id=b.member_id
+        CROSS JOIN LATERAL (
+            SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                'code',l.code,'kind',COALESCE(a.kind,'battery'),'label',COALESCE(a.label,bat.label),
+                'status',l.status,'accepted_at',l.accepted_at,'closed_at',l.closed_at
+            ) ORDER BY l.code),'[]'::jsonb) AS rows,
+            count(*) FILTER (WHERE l.status IN ('pending','accepted')) AS open_count
+            FROM equipment_loans l LEFT JOIN equipment_assets a ON a.code=l.asset_code
+            LEFT JOIN batteries bat ON bat.code=l.battery_code WHERE l.batch_id=b.id
+        ) items
+        WHERE b.member_id=%s OR (b.status='issued' AND (%s OR b.created_by=%s OR b.decided_by=%s))
+            OR (%s AND b.status<>'issued')
+        ORDER BY (b.status='requested' OR items.open_count>0) DESC,b.created_at DESC,b.id DESC
+    """, (user["id"], can_read, user["id"], user["id"], can_review)).fetchall()
+
+
+@api.post("/equipment/loan-requests")
+def request_equipment_loan(data: LoanRequestInput, conn: DB, user: User):
+    loan_date(data.due_at)
+    row = conn.execute("""INSERT INTO equipment_loan_batches(member_id,created_by,due_at,requested,note,status)
+        VALUES (%s,%s,%s,%s,%s,'requested') RETURNING id""",
+        (user["id"], user["id"], data.due_at, Jsonb(data.quantities), data.note),
+    ).fetchone()
+    return row
+
+
+@api.post("/equipment/loans")
+def issue_equipment_loan(data: LoanIssueInput, conn: DB, user: User):
+    require(user, *("equipment.loans." + kind for kind in LOAN_KINDS))
+    if len(set(data.codes)) != len(data.codes):
+        raise HTTPException(422, "Zariadenie môže byť vo výbere uvedené iba raz.")
+    loan_date(data.due_at)
+    if data.request_id is not None:
+        require(user, "equipment.loans.review")
+        batch = lock_loan_batch(conn, data.request_id)
+        if batch["status"] != "requested" or batch["member_id"] != data.member_id:
+            raise HTTPException(409, "Žiadosť už zmenila stav.")
     if not conn.execute("""SELECT 1 FROM members WHERE id=%s AND active AND password_hash IS NOT NULL
         AND role IN ('member','coach') FOR KEY SHARE""", (data.member_id,)).fetchone():
         raise HTTPException(422, "Vybraný člen nemá aktívny účet.")
-    if data.due_at and data.due_at <= datetime.now(timezone.utc):
-        raise HTTPException(422, "Termín vrátenia musí byť v budúcnosti.")
-    loan = conn.execute("""INSERT INTO equipment_loans(code,member_id,created_by,due_at)
-        VALUES (%s,%s,%s,%s) ON CONFLICT (code) WHERE status IN ('pending','accepted')
-        DO NOTHING RETURNING id""", (code, data.member_id, user["id"], data.due_at)).fetchone()
-    if loan is None:
-        raise HTTPException(409, "Zariadenie už má otvorenú zápožičku.")
-    return loan
+    assets = lock_loan_inventory(conn, data.codes)
+    for code, kind in assets.items():
+        require(user, "equipment.loans." + kind)
+        if active_flight(conn, code):
+            raise HTTPException(409, f"Najprv ukonči let: {code}")
+        if conn.execute("SELECT 1 FROM equipment_loans WHERE code=%s AND status IN ('pending','accepted')", (code,)).fetchone():
+            raise HTTPException(409, f"Zariadenie už má otvorenú zápožičku: {code}")
+        if kind == "battery":
+            state = conn.execute("""SELECT action FROM battery_events WHERE code=%s AND action<>'note'
+                ORDER BY id DESC LIMIT 1""", (code,)).fetchone()
+            blocked = state and state["action"] in {"used", "damaged", "retired", "stored"}
+        else:
+            state = conn.execute("""SELECT action FROM equipment_events WHERE code=%s
+                AND action NOT IN ('note','assigned','returned') ORDER BY id DESC LIMIT 1""", (code,)).fetchone()
+            assigned = conn.execute("""SELECT 1 FROM equipment_current_assignment WHERE code=%s
+                AND action IN ('assigned','retired')""", (code,)).fetchone()
+            blocked = assigned or (state and state["action"] in {"fault", "retired"})
+        if blocked:
+            raise HTTPException(409, f"Zariadenie nie je dostupné na výdaj: {code}")
+    if data.request_id is None:
+        batch_id = conn.execute("""INSERT INTO equipment_loan_batches(member_id,created_by,due_at,note,status,decided_by,decided_at)
+            VALUES (%s,%s,%s,%s,'issued',%s,now()) RETURNING id""",
+            (data.member_id, user["id"], data.due_at, data.note, user["id"]),
+        ).fetchone()["id"]
+    else:
+        batch_id = data.request_id
+        conn.execute("""UPDATE equipment_loan_batches SET due_at=%s,status='issued',decided_by=%s,decided_at=now()
+            WHERE id=%s""", (data.due_at, user["id"], batch_id))
+    with conn.cursor() as cursor:
+        cursor.executemany("""INSERT INTO equipment_loans(batch_id,code,member_id,created_by,due_at)
+           VALUES (%s,%s,%s,%s,%s)""",
+           [(batch_id, code, data.member_id, user["id"], data.due_at) for code in assets])
+    return {"id": batch_id}
+
+
+@api.put("/equipment/loans/{batch_id}")
+def change_loan_batch(batch_id: int, data: LoanBatchAction, conn: DB, user: User):
+    permission = {"reject": "review", "withdraw": "request"}.get(data.action, data.action)
+    require(user, "equipment.loans." + permission)
+    batch = lock_loan_batch(conn, batch_id)
+    if data.action in {"accept", "withdraw"} and batch["member_id"] != user["id"]:
+        raise HTTPException(404, "Zápožička sa nenašla.")
+    if data.action in {"reject", "withdraw"}:
+        if batch["status"] != "requested":
+            raise HTTPException(409, "Žiadosť už zmenila stav.")
+        status = "rejected" if data.action == "reject" else "withdrawn"
+        conn.execute("UPDATE equipment_loan_batches SET status=%s,decided_by=%s,decided_at=now() WHERE id=%s",
+                     (status, user["id"], batch_id))
+        return {"ok": True}
+    if batch["status"] != "issued":
+        raise HTTPException(409, "Zápožička ešte nebola vydaná.")
+    expected = "accepted" if data.action == "return" else "pending"
+    available = {row["code"] for row in conn.execute(
+        "SELECT code FROM equipment_loans WHERE batch_id=%s AND status=%s", (batch_id, expected),
+    ).fetchall()}
+    codes = set(data.codes) if data.codes and data.action == "return" else available
+    if not codes or not codes <= available:
+        raise HTTPException(409, "Zápožička už zmenila stav.")
+    lock_loan_inventory(conn, codes)
+    if data.action != "accept":
+        for code in codes:
+            if active_flight(conn, code):
+                raise HTTPException(409, f"Najprv ukonči let: {code}")
+    if data.action == "accept":
+        conn.execute("""UPDATE equipment_loans SET status='accepted',accepted_at=now()
+            WHERE batch_id=%s AND code=ANY(%s) AND status='pending'""", (batch_id, list(codes)))
+    else:
+        status = "returned" if data.action == "return" else "cancelled"
+        conn.execute("""UPDATE equipment_loans SET status=%s,closed_by=%s,closed_at=now()
+            WHERE batch_id=%s AND code=ANY(%s) AND status=%s""",
+            (status, user["id"], batch_id, list(codes), expected))
+    return {"ok": True}
+
+
+@api.put("/equipment/assets/{code}/pair")
+def set_equipment_pair(code: EquipmentCode, data: EquipmentPairInput, conn: DB, user: User):
+    # Serialize edits to either end of a pair, including implicit default pairs.
+    conn.execute("SELECT pg_advisory_xact_lock(81364, 2)")
+    source = conn.execute("SELECT kind FROM equipment_assets WHERE code=%s", (code,)).fetchone()
+    if not source:
+        raise HTTPException(404, "Zariadenie sa nenašlo.")
+    types = {"drone", "controller"}
+    if source["kind"] not in types:
+        raise HTTPException(422, "Spárovať možno iba dron a ovládač.")
+    existing = conn.execute("SELECT partner_code,source FROM equipment_pairs WHERE code=%s", (code,)).fetchone()
+    old_partner = existing["partner_code"]
+    if data.action == "default":
+        if old_partner and existing["source"] == "manual":
+            conn.execute("DELETE FROM equipment_pair_overrides WHERE code=%s", (old_partner,))
+        conn.execute("DELETE FROM equipment_pair_overrides WHERE code=%s", (code,))
+        conn.execute("""DELETE FROM equipment_pair_overrides WHERE partner_code IS NULL AND code=(
+            SELECT partner_code FROM equipment_default_pairs WHERE code=%s)""", (code,))
+    elif data.action == "unpair":
+        for item in (code, old_partner):
+            if item:
+                conn.execute("""INSERT INTO equipment_pair_overrides(code,partner_code) VALUES (%s,NULL)
+                    ON CONFLICT(code) DO UPDATE SET partner_code=NULL""", (item,))
+    else:
+        if not data.partner_code or data.partner_code == code:
+            raise HTTPException(422, "Vyber druhé zariadenie.")
+        partner = conn.execute("SELECT kind FROM equipment_assets WHERE code=%s", (data.partner_code,)).fetchone()
+        if not partner or {source["kind"], partner["kind"]} != types:
+            raise HTTPException(422, "Spárovať možno iba dron a ovládač.")
+        other = conn.execute("SELECT partner_code FROM equipment_pairs WHERE code=%s", (data.partner_code,)).fetchone()
+        selected = {code, data.partner_code}
+        previous = {old_partner, other["partner_code"]} - selected - {None}
+        conn.execute("DELETE FROM equipment_pair_overrides WHERE code=ANY(%s)", (list(selected | previous),))
+        with conn.cursor() as cursor:
+            cursor.executemany("INSERT INTO equipment_pair_overrides(code,partner_code) VALUES (%s,%s)",
+                [(code, data.partner_code), (data.partner_code, code), *((item, None) for item in previous)])
+    return {"ok": True}
+
+
+@api.post("/equipment/assets/{code}/loans")
+def create_equipment_loan(code: EquipmentCode, data: EquipmentLoanInput, conn: DB, user: User):
+    batch = issue_equipment_loan(LoanIssueInput(member_id=data.member_id, codes=[code], due_at=data.due_at), conn, user)
+    return conn.execute("SELECT * FROM equipment_loans WHERE batch_id=%s", (batch["id"],)).fetchone()
 
 
 @api.put("/equipment/assets/{code}/loans/{loan_id}")
 def update_equipment_loan(code: EquipmentCode, loan_id: int, data: EquipmentLoanAction, conn: DB, user: User):
     require(user, "equipment.loans." + data.action)
-    lock_asset(conn, code)
-    loan = conn.execute("SELECT * FROM equipment_loans WHERE id=%s AND code=%s FOR UPDATE", (loan_id, code)).fetchone()
-    if loan is None or (data.action == "accept" and loan["member_id"] != user["id"]):
+    loan = conn.execute("""SELECT l.batch_id FROM equipment_loans l WHERE l.id=%s AND l.code=%s
+        AND NOT EXISTS (SELECT 1 FROM equipment_loans other WHERE other.batch_id=l.batch_id AND other.id<>l.id)""",
+        (loan_id, code),).fetchone()
+    if not loan:
         raise HTTPException(404, "Zápožička sa nenašla.")
-    expected = "accepted" if data.action == "return" else "pending"
-    if loan["status"] != expected:
-        raise HTTPException(409, "Zápožička už zmenila stav.")
-    if data.action == "accept":
-        conn.execute("UPDATE equipment_loans SET status='accepted',accepted_at=now() WHERE id=%s", (loan_id,))
-    else:
-        status = "returned" if data.action == "return" else "cancelled"
-        conn.execute("UPDATE equipment_loans SET status=%s,closed_by=%s,closed_at=now() WHERE id=%s",
-                     (status, user["id"], loan_id))
-    return {"ok": True}
+    return change_loan_batch(loan["batch_id"], LoanBatchAction(action=data.action, codes=[code]), conn, user)
 
 
 class ScanRequest(BaseModel):
@@ -3033,6 +3239,14 @@ def create_private_scan_event(data:PrivateScanEvent,conn:DB,user:User):
     return event
 
 
+def scanned_loan_holder(conn, code, user):
+    row = conn.execute("""SELECT m.name FROM equipment_loans l JOIN members m ON m.id=l.member_id
+        WHERE l.code=%s AND l.status IN ('pending','accepted') AND (%s OR (%s AND l.member_id=%s))""",
+        (code, access.allows(user, "equipment.loans.read"), access.allows(user, "equipment.loans.own"), user["id"]),
+    ).fetchone()
+    return row["name"] if row else None
+
+
 @api.post('/scan')
 def scan(data:ScanRequest, conn:DB, user:User):
     kind,code=scan_value(data.value)
@@ -3052,16 +3266,18 @@ def scan(data:ScanRequest, conn:DB, user:User):
         asset = conn.execute("""SELECT a.code,a.kind,a.label,l.status AS loan_status
             FROM equipment_assets a LEFT JOIN equipment_loans l ON l.code=a.code AND l.status IN ('pending','accepted')
             WHERE a.code=%s""", (code,)).fetchone()
+        if asset and asset["loan_status"]:
+            asset["loan_member_name"] = scanned_loan_holder(conn, code, user)
         return {'type':'charger','code':code,'batteries':batteries,'asset':asset}
     if kind in {'controller','drone'}:
         asset=conn.execute(
             """SELECT a.code,a.kind,a.label,e.action AS status,e.created_at AS status_at,
-              l.status AS loan_status
+              l.status AS loan_status, pair.partner_code, pair.source AS pair_source
             FROM equipment_assets a LEFT JOIN LATERAL (
               SELECT action,created_at FROM equipment_events WHERE code=a.code
               AND action NOT IN ('note','assigned','returned') ORDER BY id DESC LIMIT 1
             ) e ON true LEFT JOIN equipment_loans l ON l.code=a.code AND l.status IN ('pending','accepted')
-            WHERE a.code=%s""",(code,),
+            LEFT JOIN equipment_pairs pair ON pair.code=a.code WHERE a.code=%s""",(code,),
         ).fetchone()
         if not asset and not access.allows(user, "equipment.assets.create"):
             raise HTTPException(404,'Zariadenie nie je evidované. Požiadaj trénera o jeho pridanie.')
@@ -3069,6 +3285,9 @@ def scan(data:ScanRequest, conn:DB, user:User):
                 'kind':asset['kind'] if asset else kind,'label':asset['label'] if asset else code,
                 'status':asset['status'] if asset else None,'status_at':asset['status_at'] if asset else None,
                 'loan_status':asset['loan_status'] if asset else None,
+                'loan_member_name':scanned_loan_holder(conn, code, user) if asset and asset['loan_status'] else None,
+                'partner_code':asset['partner_code'] if asset else None,
+                'pair_source':asset['pair_source'] if asset else None,
                 'flight':active_flight(conn, code) if asset and asset['kind']=='drone' else None}
     if kind=='battery':
         battery=conn.execute(
@@ -3077,13 +3296,16 @@ def scan(data:ScanRequest, conn:DB, user:User):
               ORDER BY id DESC LIMIT 1) AS status,
               (SELECT created_at FROM battery_events WHERE code=b.code
               AND action IN ('used','charged','discharged','unknown','stored','storage_exit','damaged','retired')
-              ORDER BY id DESC LIMIT 1) AS status_at
+              ORDER BY id DESC LIMIT 1) AS status_at,
+            (SELECT l.status FROM equipment_loans l WHERE l.code=b.code AND l.status IN ('pending','accepted')) AS loan_status
             FROM batteries b WHERE b.code=%s""",(code,),
         ).fetchone()
         if not battery:
             if not access.allows(user, "equipment.assets.create"):
                 raise HTTPException(404,'Batéria nie je evidovaná. Požiadaj trénera o jej pridanie.')
             return {'type':'battery','exists':False,'code':code}
+        if battery["loan_status"]:
+            battery["loan_member_name"] = scanned_loan_holder(conn, code, user)
         return {'type':'battery','exists':True,**battery,'flight':active_flight(conn, code)}
     require(user, "scanner.codes.member")
     # Match the same locking order as attendance edits and event deletion.

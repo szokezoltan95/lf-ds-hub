@@ -150,6 +150,10 @@ equipment.loans.own n Zobraziť vlastné zverenia
 equipment.loans.read r Zobraziť držiteľov vybavenia
 equipment.loans.assign ws Prideliť zariadenie dlhodobo
 equipment.loans.unassign ws Ukončiť pridelenie
+equipment.loans.request n Vyžiadať zápožičku
+equipment.loans.review n Spracovať žiadosti o zápožičku
+equipment.loans.battery n Zapožičať batériu
+equipment.loans.pair n Nastaviť dvojice dronov a ovládačov
 equipment.loans.drone n Zapožičať dron
 equipment.loans.controller n Zapožičať ovládač
 equipment.loans.charger n Zapožičať nabíjačku
@@ -235,7 +239,7 @@ SYSTEM_ACCOUNT_EXCLUSIONS = frozenset({
     "attendance.records.own", "messages.chat.react", "messages.poll.vote",
     "profile.requests.own", "profile.requests.create", "profile.card.own",
     "team.lineup.respond", "development.skills.own",
-    "equipment.loans.own", "equipment.loans.accept", "documents.files.acknowledge",
+    "equipment.loans.own", "equipment.loans.accept", "equipment.loans.request", "documents.files.acknowledge",
 })
 
 
@@ -288,6 +292,29 @@ def migrate(conn):
         with conn.cursor() as cursor:
             cursor.executemany("INSERT INTO role_grants(role_key,permission) VALUES (%s,%s)",
                                [(role, key) for key in sorted(grants)])
+
+def migrate_equipment_loans(conn):
+    if not conn.execute("""INSERT INTO schema_migrations(version) VALUES ('equipment_loan_batches_v1')
+        ON CONFLICT DO NOTHING RETURNING version""").fetchone():
+        return
+    conn.execute("""
+        INSERT INTO role_grants(role_key,permission)
+        SELECT DISTINCT base.role_key, additions.permission FROM role_grants base
+        JOIN role_grants inventory ON inventory.role_key=base.role_key AND inventory.permission='equipment.assets.read'
+        CROSS JOIN LATERAL (
+            SELECT 'equipment.loans.request' AS permission
+                WHERE base.permission IN ('equipment.loans.own','equipment.loans.accept','equipment.assets.read')
+            UNION ALL SELECT 'equipment.loans.review'
+                WHERE base.permission IN ('equipment.loans.drone','equipment.loans.controller','equipment.loans.charger')
+            UNION ALL SELECT 'equipment.loans.battery' WHERE base.permission='equipment.loans.drone'
+            UNION ALL SELECT 'equipment.loans.pair' WHERE base.permission='equipment.assets.edit'
+            UNION ALL SELECT 'equipment.loans.accept'
+                WHERE base.permission='equipment.assets.read'
+            UNION ALL SELECT 'equipment.loans.own'
+                WHERE base.permission='equipment.assets.read'
+        ) additions
+        ON CONFLICT DO NOTHING
+    """)
 
 # Endpoint names are used so a dynamic URL segment cannot change authorization.
 ENDPOINTS = """
@@ -421,6 +448,11 @@ update_training_proposal @action
 vote_training_proposal calendar.proposals.vote
 loan_members @action
 equipment_loans @action
+loan_overview @action
+request_equipment_loan equipment.loans.request
+issue_equipment_loan @action
+change_loan_batch @action
+set_equipment_pair equipment.loans.pair
 create_equipment_loan @action
 update_equipment_loan @action
 edit_equipment_asset equipment.assets.edit

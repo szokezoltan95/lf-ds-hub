@@ -104,8 +104,9 @@ def report_data(conn, kind, begin, end):
     with conn.transaction():
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         loans = conn.execute("""
-            SELECT l.code, a.label, m.name, l.created_at, l.accepted_at, l.closed_at, l.status
-            FROM equipment_loans l JOIN equipment_assets a USING(code)
+            SELECT l.code, COALESCE(a.label,b.label) AS label, m.name, l.created_at, l.accepted_at, l.closed_at, l.status
+            FROM equipment_loans l LEFT JOIN equipment_assets a ON a.code=l.asset_code
+            LEFT JOIN batteries b ON b.code=l.battery_code
             LEFT JOIN members m ON m.id=l.member_id
             WHERE l.created_at < %s AND (l.closed_at IS NULL OR l.closed_at >= %s)
             ORDER BY l.created_at, l.id

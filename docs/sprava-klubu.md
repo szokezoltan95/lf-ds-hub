@@ -44,7 +44,9 @@ Pri zápise kamerou otvoriť **Skenovať dochádzku** a vybrať dátum a udalos�
 
 **Dlhodobé pridelenie** priradí zariadenie k vybranému aktívnemu členovi. Zobrazí sa pri zariadení aj v evidencii člena, ak má používateľ príslušný prístup. Ukončenie pridelenia sa zapíše ako samostatná akcia.
 
-**Zápožička** má vlastný priebeh. Oprávnená osoba založí zápožičku dronu, ovládača alebo nabíjačky pre konkrétneho člena a voliteľne zadá termín vrátenia. Prevzatie potvrdzuje vybraný člen. Oprávnený používateľ následne zaeviduje vrátenie, prípadne zruší zápožičku čakajúcu na prevzatie. Zariadenie môže mať najviac jednu otvorenú zápožičku a počas nej ho nemožno dlhodobo prideliť.
+**Zápožičky.** V časti **Vybavenie → Zápožičky** možno spracovať žiadosť člena alebo založiť novú zápožičku výberom príjemcu a konkrétnych dronov, ovládačov, batérií a nabíjačiek. Žiadosť uvádza počty podľa kategórií a nerezervuje konkrétne kusy. Tie sa rezervujú až pri potvrdení výdaja. Príjemca potvrdí prevzatie celej zápožičky. Vrátenie možno zapísať aj po častiach. Vypožičaný kus nemožno vydať druhému členovi ani dlhodobo prideliť. Nabitie batérie sa eviduje samostatne.
+
+**Dvojice dronov a ovládačov.** Dron a ovládač s rovnakým číslom, napríklad LF-D001 a LF-C001, tvoria predvolenú dvojicu. Pri výdaji sa dostupný partner automaticky pridá do výberu a možno ho odobrať. Oprávnená osoba môže dvojicu upraviť, odpárovať alebo obnoviť párovanie podľa čísla cez **Správu dvojice**. Ak číslo patrí viacerým zariadeniam rovnakého typu, dvojica sa nastavuje ručne.
 
 ## Členovia a komunikácia
 

@@ -2069,58 +2069,201 @@ function equipmentActionPermission(action) {
 
 const loanStatus = {pending: "Čaká na prevzatie", accepted: "Zapožičané", returned: "Vrátené", cancelled: "Zrušené", assigned: "Pridelené"};
 
-function EquipmentLoanPanel({asset, refresh}) {
+const loanKinds = ["drone", "controller", "battery", "charger"];
+const loanKindPlural = {drone:"Drony", controller:"Ovládače", battery:"Batérie", charger:"Nabíjačky"};
+const loanRequestStatus = {requested:"Čaká na spracovanie", rejected:"Zamietnutá žiadosť", withdrawn:"Stiahnutá žiadosť"};
+
+function loanAvailable(item) {
+  return !item.flight && !item.loan_status && !item.is_assigned &&
+    !["in_drone", "stored", "damaged", "retired", "fault"].includes(item.status);
+}
+
+function LoanIssueForm({request, devices, done}) {
+  const can = useRight();
+  const [members, setMembers] = useState([]);
+  const [chosen, setChosen] = useState([]);
+  const [kind, setKind] = useState(loanKinds.find(type => can("equipment.loans." + type)));
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const choices = devices.filter(item => can("equipment.loans." + item.kind) && loanAvailable(item));
+  const options = choices.filter(item => item.kind === kind && !chosen.includes(item.code));
+  const recipient = members.find(member => member.id === request?.member_id);
+  useEffect(() => {
+    api("equipment/loan-members").then(setMembers).catch(problem => setError(problem.message));
+  }, []);
+
+  function add() {
+    const item = options.find(device => device.code === code);
+    if (!item) return;
+    const partner = choices.find(device => device.code === item.partner_code && !chosen.includes(device.code));
+    setChosen(current => [...current, item.code, ...(partner ? [partner.code] : [])]);
+    setCode("");
+  }
+
+  return <>
+    {error && <p className="error" role="alert">{error}</p>}
+    <Form label="Potvrdiť výdaj" submit={async values => {
+      if (!chosen.length) throw new Error(localizeText("Vyber aspoň jedno zariadenie.", activeLanguage));
+      await api("equipment/loans", "POST", {codes:chosen,
+        member_id:request?.member_id ?? Number(values.member_id), request_id:request?.id ?? null,
+        due_at:values.due_at ? trainingISO(values.due_at) : null, note:values.note || ""});
+      await done();
+    }}>
+      {request ? <p><strong>{request.member_name}</strong></p> : <label>Príjemca
+        <select name="member_id" required defaultValue=""><option value="" disabled>Vyber člena</option>
+          {members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+        </select>
+      </label>}
+      {request && !recipient && members.length > 0 && <p className="muted">Vybraný člen nemá aktívny účet.</p>}
+      {request && <p className="meta">{loanKinds.filter(key => request.requested[key]).map(key =>
+        localizeText(loanKindPlural[key], activeLanguage) + ": " + request.requested[key]).join(" · ")}</p>}
+      {request?.note && <p>{request.note}</p>}
+      <div className="form-row">
+        <label>Kategória<select value={kind} onChange={event => {setKind(event.target.value); setCode("");}}>
+          {loanKinds.filter(key => can("equipment.loans." + key)).map(key => <option key={key} value={key}>{loanKindPlural[key]}</option>)}
+        </select></label>
+        <label>Zariadenie<select value={code} onChange={event => setCode(event.target.value)}>
+          <option value="">{options.length ? "Vyber zariadenie" : "Žiadne dostupné zariadenie"}</option>
+          {options.map(item => <option key={item.code} value={item.code}>{item.code} · {item.label}{item.partner_code ? " · " + item.partner_code : ""}</option>)}
+        </select></label>
+      </div>
+      {code && options.some(item => item.code === code && item.partner_code && !chosen.includes(item.partner_code) &&
+        !choices.some(partner => partner.code === item.partner_code)) && <p className="meta">Spárované zariadenie nie je dostupné na výdaj.</p>}
+      <button type="button" disabled={!code} onClick={add}><Plus size={16}/>Pridať do zápožičky</button>
+      {chosen.length > 0 && <ul className="records">{chosen.map(key => <li key={key}>
+        <span className="grow"><strong>{key}</strong> · {devices.find(item => item.code === key)?.label}</span>
+        <button type="button" onClick={() => setChosen(current => current.filter(value => value !== key))}>Odobrať</button>
+      </li>)}</ul>}
+      <label>Termín vrátenia<DateTimeField name="due_at" defaultValue={request?.due_at ? clubLocal(request.due_at) : ""} /></label>
+      {!request && <label>Poznámka<textarea name="note" maxLength="1000" /></label>}
+    </Form>
+  </>;
+}
+
+function LoanRecord({row, issue, change}) {
   const user = useContext(PermissionContext);
   const can = useRight();
-  const [rows, setRows] = useState([]);
-  const [members, setMembers] = useState([]);
+  const [returned, setReturned] = useState(null);
+  const pending = row.items.some(item => item.status === "pending");
+  const active = row.items.filter(item => item.status === "accepted");
+  const own = row.member_id === user.id;
+  const requested = row.status === "requested";
+  const mayIssue = requested && can("equipment.loans.review") && loanKinds.some(kind => can("equipment.loans." + kind));
+  const overall = loanRequestStatus[row.status] || (pending ? loanStatus.pending :
+    active.length ? (row.items.some(item => item.status === "returned") ? "Čiastočne vrátená" : loanStatus.accepted)
+    : row.items.every(item => item.status === "cancelled") ? loanStatus.cancelled : loanStatus.returned);
+  return <article className="card">
+    <strong>{row.member_name || "Odstránený účet"}</strong> <span className="badge">{overall}</span>
+    <p className="meta">{date(row.created_at)}{row.due_at && <> · <span>Vrátiť do</span> {date(row.due_at)}</>}</p>
+    {row.note && <p>{row.note}</p>}
+    {Object.keys(row.requested).length > 0 && <p className="meta">{loanKinds.filter(key => row.requested[key]).map(key =>
+      localizeText(loanKindPlural[key], activeLanguage) + ": " + row.requested[key]).join(" · ")}</p>}
+    {row.items.length > 0 && <ul className="records">{row.items.map(item => <li key={item.code}>
+      {returned && item.status === "accepted" && <input type="checkbox" aria-label={item.code} checked={returned.includes(item.code)}
+        onChange={event => setReturned(current => event.target.checked ? [...current, item.code] : current.filter(code => code !== item.code))} />}
+      <div className="grow"><strong>{item.code}</strong> · {item.label}
+        {item.closed_at && <span className="meta">{date(item.closed_at)}</span>}</div>
+      <span className="badge">{loanStatus[item.status]}</span>
+    </li>)}</ul>}
+    <div className="actions">
+      {mayIssue && <button className="primary" type="button" onClick={() => issue(row)}>Vydať vybavenie</button>}
+      {requested && can("equipment.loans.review") && <Action run={() => change(row.id, "reject")}>Zamietnuť žiadosť</Action>}
+      {requested && own && can("equipment.loans.request") && <Action run={() => change(row.id, "withdraw")}>Stiahnuť žiadosť</Action>}
+      {pending && own && can("equipment.loans.accept") && <Action className="primary" run={() => change(row.id, "accept")}>Potvrdiť prevzatie</Action>}
+      {pending && can("equipment.loans.cancel") && <Action run={() => change(row.id, "cancel")}>Zrušiť zápožičku</Action>}
+      {!returned && active.length > 0 && can("equipment.loans.return") && <button type="button" onClick={() =>
+        setReturned(active.map(item => item.code))}>Zapísať vrátenie</button>}
+      {returned && <>
+        <Action className="primary" disabled={!returned.length} run={async () => {
+          await change(row.id, "return", returned); setReturned(null);
+        }}>Vrátiť vybrané kusy</Action>
+        <button type="button" onClick={() => setReturned(null)}>Zrušiť výber</button>
+      </>}
+    </div>
+  </article>;
+}
+
+function EquipmentLoans({devices, refresh, close}) {
+  const user = useContext(PermissionContext);
+  const can = useRight();
+  const [rows, setRows] = useState(null);
+  const [form, setForm] = useState(null);
+  const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
-  const [create, setCreate] = useState(false);
-  const mayCreate = can("equipment.loans." + asset.kind);
-  const mayRead = ["read", "own", "accept", "return", "cancel"].some(key => can("equipment.loans." + key));
+  const mayIssue = loanKinds.some(kind => can("equipment.loans." + kind));
 
-  async function load() {
-    if (mayRead) setRows(await api("equipment/assets/" + asset.code + "/loans"));
+  async function load() {setRows(await api("equipment/loans"));}
+  useEffect(() => {load().catch(problem => setError(problem.message));}, []);
+  async function done() {setForm(null); await Promise.all([load(), refresh()]);}
+  async function change(id, action, codes = []) {
+    await api("equipment/loans/" + id, "PUT", {action, codes});
+    await done();
   }
-  useEffect(() => {
-    Promise.all([load(), mayCreate ? api("equipment/loan-members").then(setMembers) : null])
-      .catch(problem => setError(problem.message));
-  }, [asset.code, mayCreate, mayRead]);
+  const visible = rows?.filter(row => filter === "all" || row.member_id === user.id);
 
-  async function decide(id, action) {
-    await api("equipment/assets/" + asset.code + "/loans/" + id, "PUT", {action});
-    await Promise.all([load(), refresh()]);
-  }
-
-  if (!mayRead && !mayCreate) return null;
-  return <section className="section-space">
-    <h3>Zápožičky</h3>
+  return <Modal title="Zápožičky" close={close}>
     {error && <p className="error" role="alert">{error}</p>}
-    {mayCreate && !asset.loan_status && !asset.assigned_member_name && asset.status !== "retired" &&
-      <button type="button" onClick={() => setCreate(!create)}>Založiť zápožičku</button>}
-    {create && <Form label="Založiť zápožičku" submit={async data => {
-      await api("equipment/assets/" + asset.code + "/loans", "POST", {
-        member_id: Number(data.member_id), due_at: data.due_at ? trainingISO(data.due_at) : null,
-      });
-      setCreate(false);await Promise.all([load(), refresh()]);
-    }}>
-      <label>Príjemca<select name="member_id" required defaultValue=""><option value="">Vyber člena</option>
-        {members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
-      <label>Termín vrátenia<DateTimeField name="due_at" /></label>
-    </Form>}
-    <ul className="records">{rows.map(row => <li key={row.id}>
-      <div className="grow"><strong>{loanStatus[row.status]}{row.member_name ? " · " + row.member_name : ""}</strong>
-        {row.due_at && <span className="meta">Vrátiť do {date(row.due_at)}</span>}</div>
+    <div className="actions">
+      {can("equipment.loans.request") && <button type="button" className="primary" onClick={() => setForm({type:"request"})}>Vyžiadať zápožičku</button>}
+      {mayIssue && <button type="button" onClick={() => setForm({type:"issue"})}>Nová zápožička</button>}
+    </div>
+    {form && <section className="section-space">
+      <button className="text-button" type="button" onClick={() => setForm(null)}>Späť na zoznam</button>
+      {form.type === "issue" ? <LoanIssueForm key={form.request?.id || "new"} request={form.request} devices={devices} done={done} />
+        : <Form label="Odoslať žiadosť" submit={async data => {
+          const quantities = Object.fromEntries(loanKinds.filter(key => Number(data[key]) > 0).map(key => [key, Number(data[key])]));
+          if (!Object.keys(quantities).length) throw new Error(localizeText("Zadaj počet aspoň pre jednu kategóriu.", activeLanguage));
+          await api("equipment/loan-requests", "POST", {quantities,
+            due_at:data.due_at ? trainingISO(data.due_at) : null, note:data.note || ""});
+          await done();
+        }}>
+          <div className="form-row">{loanKinds.map(key => <label key={key}>{loanKindPlural[key]}
+            <input type="number" name={key} min={0} step={1} defaultValue={0} />
+          </label>)}</div>
+          <label>Požadovaný termín vrátenia<DateTimeField name="due_at" /></label>
+          <label>Poznámka<textarea name="note" maxLength="1000" /></label>
+        </Form>}
+    </section>}
+    {!form && <section className="section-space">
+      {["review", "read", "return", "cancel"].some(key => can("equipment.loans." + key)) && <div className="segmented">
+        <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>Prehľad zápožičiek</button>
+        <button type="button" aria-pressed={filter === "mine"} onClick={() => setFilter("mine")}>Moje zápožičky</button>
+      </div>}
+      {!rows && !error && <p className="meta">Načítava sa…</p>}
+      {visible?.length === 0 && <Empty>Zatiaľ nie sú žiadne zápožičky ani žiadosti.</Empty>}
+      {visible?.map(row => <LoanRecord key={row.id} row={row} change={change}
+        issue={request => setForm({type:"issue", request})} />)}
+    </section>}
+  </Modal>;
+}
+
+function EquipmentPair({item, refresh}) {
+  const can = useRight();
+  const [devices, setDevices] = useState(null);
+  async function change(action, partner_code = null) {
+    await api("equipment/assets/" + item.code + "/pair", "PUT", {action, partner_code});
+    await refresh();
+    setDevices(null);
+  }
+  if (!["drone", "controller"].includes(item.kind)) return null;
+  return <div className="section-space">
+    {item.partner_code && <p className="meta"><span>Spárované zariadenie</span>: <strong>{item.partner_code}</strong></p>}
+    {can("equipment.loans.pair") && <details>
+      <summary>Správa dvojice</summary>
       <div className="actions">
-        {row.status === "pending" && row.member_id === user.id && can("equipment.loans.accept") &&
-          <Action className="primary" run={() => decide(row.id, "accept")}>Potvrdiť prevzatie</Action>}
-        {row.status === "pending" && can("equipment.loans.cancel") &&
-          <Action run={() => decide(row.id, "cancel")}>Zrušiť zápožičku</Action>}
-        {row.status === "accepted" && can("equipment.loans.return") &&
-          <Action run={() => decide(row.id, "return")}>Zapísať vrátenie</Action>}
+        <Action run={async () => setDevices(await api("equipment/assets"))}>Zmeniť dvojicu</Action>
+        {item.partner_code && <Action run={() => change("unpair")}>Odpárovať</Action>}
+        {item.pair_source !== "default" && <Action run={() => change("default")}>Obnoviť párovanie podľa čísla</Action>}
       </div>
-    </li>)}</ul>
-  </section>;
+      {devices && <Form label="Uložiť dvojicu" submit={values => change("pair", values.partner_code)}>
+        <label>Spárované zariadenie<select name="partner_code" required defaultValue={item.partner_code || ""}>
+          <option value="" disabled>Vyber zariadenie</option>
+          {devices.filter(device => device.kind === (item.kind === "drone" ? "controller" : "drone")).map(device =>
+            <option key={device.code} value={device.code}>{device.code} · {device.label}</option>)}
+        </select></label>
+      </Form>}
+    </details>}
+  </div>;
 }
 
 function EquipmentLabelEditor({item, battery, refresh}) {
@@ -2140,6 +2283,8 @@ function Batteries({initialCode}) {
   const currentDay = today();
   const [items, setItems] = useState([]);
   const [assets, setAssets] = useState([]);
+  const [loansOpen, setLoansOpen] = useState(false);
+  const showLoans = ["own", "request", "review", "read", "accept", "return", "cancel", ...loanKinds].some(key => can("equipment.loans." + key));
   const [selected, setSelected] = useState(initialCode || null);
   const [selectedAsset, setSelectedAsset] = useState(null);
   const [events, setEvents] = useState([]);
@@ -2200,9 +2345,12 @@ function Batteries({initialCode}) {
           setEnd(next > currentDay ? currentDay : next);
         }}><ChevronRight size={18} /></button>
       </div>}
+      {showLoans && <button type="button" onClick={() => setLoansOpen(true)}><Boxes size={16}/>Zápožičky</button>}
       {can("equipment.assets.create") && <button className="primary page-primary" onClick={() => {setNewKind("battery");setNewCode("");setCreate(true);}}><Plus size={18} />Pridať zariadenie</button>}
     </div></PageToolbar>
     {error && <p className="error" role="alert">{error}</p>}
+    {loansOpen && <EquipmentLoans devices={[...assets, ...items.map(item => ({...item, kind:"battery"}))]}
+      refresh={load} close={() => setLoansOpen(false)} />}
     {view === "timeline" && timelineItems.length > 0 && <EquipmentActivityTimeline items={timelineItems} revision={revision} end={end}
       openBattery={openBattery} openAsset={code => {setSelectedAsset(code);setAssetAction("");setShowMoreAssetActions(false);}} canEdit={canDelete} onDelete={deleteEvent} />}
     {view === "cards" && <div className="equipment-grid">{(kindFilter==="all"||kindFilter==="battery"?items:[]).map(b =>
@@ -2212,13 +2360,14 @@ function Batteries({initialCode}) {
           <span className={"badge battery-state-badge state-"+(b.status||"unknown")}>{batteryStateLabels[b.status] || "Neznámy stav"}</span>
         </div>
         <div className="battery-card-details">
-          <span className="battery-card-label muted">{b.label}</span>
+          <span className="battery-card-label muted">{b.loan_status ? loanStatus[b.loan_status] + (b.loan_member_name ? " · " + b.loan_member_name : "") : b.label}</span>
           {(b.flight || (can("equipment.battery.used") && b.status === "charged")) &&
             <button className="text-button" aria-haspopup="dialog" onClick={() => openBattery(b.code)}>{b.flight ? "Otvorený let" : "Vložiť do dronu"}</button>}
         </div>
       </article>)}{assets.filter(item=>kindFilter==="all"||item.kind===kindFilter).map(item=><button type="button" className={"card battery-state-card equipment-asset-card state-"+(item.status||"unknown")} key={item.code} onClick={()=>{setSelectedAsset(item.code);setAssetAction("");setShowMoreAssetActions(false);}}>
         <span className="battery-card-heading"><strong className="equipment-card-title">{item.kind==="drone"?<Drone size={16}/>:item.kind==="controller"?<Gamepad2 size={16}/>:item.kind==="charger"?<Zap size={16}/>:<Boxes size={16}/>} {item.code}</strong><span className="badge">{equipmentKindLabels[item.kind]}</span></span>
         <span className="battery-card-details"><span className="battery-card-label muted">{item.assigned_member_name ? "Pridelené: " + item.assigned_member_name : item.loan_member_name ? loanStatus[item.loan_status] + ": " + item.loan_member_name : item.label}</span><span className={"badge equipment-status-badge state-"+(item.status||"unknown")}>{item.flight ? "Otvorený let" : equipmentActionLabels[item.status]||"Bez záznamu"}</span></span>
+        {item.partner_code && <span className="meta"><span>Spárované zariadenie</span>: {item.partner_code}</span>}
       </button>)}</div>}
     {view === "cards" && items.length===0&&assets.filter(item=>kindFilter==="all"||item.kind===kindFilter).length===0 && <Empty icon={Battery}>Pre tento filter zatiaľ nie je zaevidované žiadne zariadenie.</Empty>}
     {selected && <Modal title={battery ? battery.code : "Batéria"} close={() => {setSelected(null); setAction(null);}}>
@@ -2227,6 +2376,7 @@ function Batteries({initialCode}) {
         <p className="muted">{battery.label}</p><p><span className={"badge battery-state-badge state-"+(battery.status||"unknown")}>{batteryStateLabels[battery.status] || "Neznámy stav"}</span></p>
         <p className="meta">{battery.status_at ? "Aktuálny stav od " + date(battery.status_at) : "Batéria zatiaľ nemá zaznamenaný aktuálny stav."}</p>
         <p className="meta">{battery.charges} evidovaných nabití</p>
+        {battery.loan_status && <p className="meta">{loanStatus[battery.loan_status]} {battery.loan_member_name}</p>}
         <p className="meta"><span>Ukončené lety</span>: {battery.flights}</p>
         <EquipmentFlightActions key={battery.code} item={battery} battery refresh={async () => {setAction(null); await load();}} />
         <details className="section-space"><summary>Viac</summary>
@@ -2251,8 +2401,9 @@ function Batteries({initialCode}) {
         <p className="meta"><span>Ukončené lety</span>: {asset.flights}</p>
         <EquipmentFlightActions key={asset.code} item={asset} refresh={load} />
       </>}
-      {(equipmentActions[asset.kind].some(key => can(equipmentActionPermission(key))) ||
-        (asset.kind === "drone" && ["drone", "read", "own", "accept", "return", "cancel"].some(key => can("equipment.loans." + key)))) && <>
+      <EquipmentPair key={asset.code} item={asset} refresh={load} />
+      {asset.loan_status && <p className="meta">{loanStatus[asset.loan_status]} {asset.loan_member_name}</p>}
+      {equipmentActions[asset.kind].some(key => can(equipmentActionPermission(key))) && <>
         <div className="equipment-actions" aria-label="Rýchle úkony">{primaryEquipmentActions[asset.kind].filter(key => can(equipmentActionPermission(key))).map(key=><button key={key} type="button" className={assetAction===key?"primary":""} aria-pressed={assetAction===key} onClick={()=>setAssetAction(assetAction===key?"":key)}>{equipmentActionLabels[key]}</button>)}</div>
         <button type="button" className="battery-more-link text-button" aria-expanded={showMoreAssetActions} onClick={()=>{setShowMoreAssetActions(value=>!value);setAssetAction("");}}>Viac</button>
         {showMoreAssetActions && equipmentActions[asset.kind].some(key => !primaryEquipmentActions[asset.kind].includes(key) && can(equipmentActionPermission(key))) && <label className="equipment-more-select">Ďalšie úkony<select value={assetAction} onChange={event=>setAssetAction(event.target.value)}><option value="">Vyber úkon</option>{equipmentActions[asset.kind].filter(key=>!primaryEquipmentActions[asset.kind].includes(key) && can(equipmentActionPermission(key))).map(key=><option key={key} value={key}>{equipmentActionLabels[key]}</option>)}</select></label>}
@@ -2261,7 +2412,6 @@ function Batteries({initialCode}) {
           <label>Poznámka<input name="note" maxLength="1000" placeholder="Nepovinná poznámka"/></label>
         </Form>}
       </>}
-      {(asset.kind !== "drone" || showMoreAssetActions) && <EquipmentLoanPanel key={asset.code} asset={asset} refresh={load} />}
       {history && <><h3 className="section-space">História</h3><ul className="timeline">{assetEvents.map(event=><li key={event.id}><strong>{equipmentActionLabels[event.action]}{event.assigned_member_name?" · "+event.assigned_member_name:""}</strong><span className="meta">{date(event.created_at)} · {event.name}</span>{event.note&&<p className="body small">{event.note}</p>}</li>)}</ul></>}
     </>}</Modal>}
     {create && <Modal title="Pridať zariadenie" close={() => setCreate(false)}><label>Typ zariadenia<select value={newKind} onChange={event=>setNewKind(event.target.value)}><option value="battery">Batéria</option><option value="charger">Nabíjačka</option><option value="drone">Dron</option><option value="controller">Ovládač</option></select></label><Form label="Pridať zariadenie" submit={async data => {
@@ -2921,8 +3071,7 @@ function ClubScanner({user,initialEvent,refresh}) {
         {selectedBatteries.length===0&&<p className="error">Vyber aspoň jednu batériu.</p>}
         <button className="primary" disabled={selectedBatteries.length===0}>Zaznamenať nabitie</button>
       </Form>}
-      {result.asset && <EquipmentLoanPanel key={result.code} asset={result.asset}
-        refresh={async () => {setResult(await api("scan","POST",{value:result.code}));await refresh();}}/>}
+      {result.asset?.loan_status && <p className="meta">{loanStatus[result.asset.loan_status]} {result.asset.loan_member_name}</p>}
       <button className="section-space" onClick={()=>{setResult(null);setSaved("");locked.current=false;setRunning(true);}}>Skenovať ďalší kód</button>
     </section>}
     {result?.type==="equipment"&&<section className="card scan-result">
@@ -2938,8 +3087,9 @@ function ClubScanner({user,initialEvent,refresh}) {
           {action === "assigned" && can("equipment.loans.assign") && <label>Člen<select name="member_id" required defaultValue=""><option value="">Vyber člena</option>{loanMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}
           <label>Poznámka<input name="note" maxLength="1000" placeholder="Nepovinná poznámka"/></label>
         </Form>}{saved&&<p className="success" role="status">{saved}</p>}
-        <EquipmentLoanPanel key={result.code} asset={result} refresh={updateScannedItem} />
         </details>
+        <EquipmentPair key={result.code} item={result} refresh={updateScannedItem} />
+        {result.loan_status && <p className="meta">{loanStatus[result.loan_status]} {result.loan_member_name}</p>}
       </>}
       <button className="section-space" onClick={()=>{setResult(null);setSaved("");locked.current=false;setRunning(true);}}>Skenovať ďalší kód</button>
     </section>}
@@ -2952,6 +3102,7 @@ function ClubScanner({user,initialEvent,refresh}) {
       }}><label>Označenie batérie<input name="label" defaultValue={result.code} maxLength="120" required/></label></Form></>:<>
         <p>{result.label}</p><p><span className={"badge battery-state-badge state-"+(result.status||"unknown")}>{batteryStateLabels[result.status]||"Neznámy stav"}</span></p>
         {result.status_at&&<p className="meta">Stav od {date(result.status_at)}</p>}
+        {result.loan_status && <p className="meta">{loanStatus[result.loan_status]} {result.loan_member_name}</p>}
         {result.status==="damaged"&&<p className="notice">Túto batériu nepoužívaj.</p>}
         <EquipmentFlightActions key={result.code} item={result} battery refresh={updateScannedItem} />
         <details className="section-space"><summary>Viac</summary>

@@ -52,7 +52,9 @@ Po vypnutí kategórie push zostávajú obsah aj upozornenia dostupné v portál
 
 ## Vybavenie a skener
 
-V časti **Vybavenie** možno filtrovať zariadenia podľa typu a otvoriť ich karty. Karta zobrazuje aktuálny stav, detail obsahuje históriu a časová os zobrazuje úkony všetkých alebo vybraných typov zariadení. Dátumy v hlavičke časovej osi majú formát `DD.MM`. Podľa oprávnení sú dostupné aj údaje o držiteľovi zariadenia, vlastných zápožičkách alebo prideleniach.
+V časti **Vybavenie** možno filtrovať zariadenia podľa typu a otvoriť ich karty. Karta zobrazuje aktuálny stav, detail obsahuje históriu a časová os zobrazuje úkony všetkých alebo vybraných typov zariadení. Dátumy v hlavičke časovej osi majú formát `DD.MM`. Podľa oprávnení sú dostupné aj údaje o držiteľovi zariadenia alebo dlhodobom pridelení.
+
+V časti **Vybavenie → Zápožičky** možno odoslať žiadosť s počtami dronov, ovládačov, batérií a nabíjačiek, prípadne doplniť termín vrátenia a poznámku. Konkrétne kusy vyberá osoba, ktorá vybavenie vydáva. V prehľade **Moje zápožičky** možno sledovať stav žiadosti, potvrdiť prevzatie všetkých vydaných kusov a pozrieť si, ktoré kusy už boli vrátené.
 
 | Predpona štítku | Zariadenie |
 | --- | --- |

@@ -85,3 +85,33 @@ CREATE TABLE IF NOT EXISTS document_acknowledgements (
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY(document_id,member_id)
 );
+
+-- A handover contains one or more inventory items. Existing item IDs are retained.
+CREATE TABLE IF NOT EXISTS equipment_loan_batches (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    legacy_loan_id bigint UNIQUE,
+    member_id bigint REFERENCES members(id) ON DELETE SET NULL,
+    created_by bigint REFERENCES members(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    due_at timestamptz,
+    requested jsonb NOT NULL DEFAULT '{}',
+    note text NOT NULL DEFAULT '',
+    status text NOT NULL CHECK (status IN ('requested','issued','rejected','withdrawn')),
+    decided_by bigint REFERENCES members(id) ON DELETE SET NULL,
+    decided_at timestamptz
+);
+ALTER TABLE equipment_loans ADD COLUMN IF NOT EXISTS batch_id bigint REFERENCES equipment_loan_batches(id);
+ALTER TABLE equipment_loans ADD COLUMN IF NOT EXISTS battery_code text
+    GENERATED ALWAYS AS (CASE WHEN left(code,4)='LF-B' THEN code END) STORED REFERENCES batteries(code);
+ALTER TABLE equipment_loans ADD COLUMN IF NOT EXISTS asset_code text
+    GENERATED ALWAYS AS (CASE WHEN left(code,4)<>'LF-B' THEN code END) STORED REFERENCES equipment_assets(code);
+ALTER TABLE equipment_loans DROP CONSTRAINT IF EXISTS equipment_loans_code_fkey;
+
+INSERT INTO equipment_loan_batches(legacy_loan_id,member_id,created_by,created_at,due_at,status)
+SELECT id,member_id,created_by,created_at,due_at,'issued' FROM equipment_loans WHERE batch_id IS NULL
+ON CONFLICT (legacy_loan_id) DO NOTHING;
+UPDATE equipment_loans l SET batch_id=b.id FROM equipment_loan_batches b
+WHERE l.batch_id IS NULL AND b.legacy_loan_id=l.id;
+ALTER TABLE equipment_loans ALTER COLUMN batch_id SET NOT NULL;
+CREATE INDEX IF NOT EXISTS equipment_loans_batch_idx ON equipment_loans(batch_id,id);
+CREATE INDEX IF NOT EXISTS equipment_loan_batches_member_idx ON equipment_loan_batches(member_id,id DESC);

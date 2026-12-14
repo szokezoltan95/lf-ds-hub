@@ -56,3 +56,31 @@ SELECT id, code, actor_id, action, note, created_at, member_id FROM equipment_ev
 UNION ALL
 SELECT -id, drone_code, ended_by, 'flight', battery_code, ended_at, NULL::bigint
 FROM equipment_flights WHERE ended_at IS NOT NULL;
+
+-- An explicit NULL suppresses the default pair for this device.
+CREATE TABLE IF NOT EXISTS equipment_pair_overrides (
+    code text PRIMARY KEY REFERENCES equipment_assets(code) ON DELETE CASCADE,
+    partner_code text UNIQUE REFERENCES equipment_assets(code) ON DELETE CASCADE,
+    CHECK (code <> partner_code)
+);
+CREATE OR REPLACE VIEW equipment_default_pairs AS
+WITH numbered AS (
+    SELECT code,kind,substring(code FROM 5)::integer AS number,
+        count(*) OVER (PARTITION BY kind,substring(code FROM 5)::integer) AS candidates
+    FROM equipment_assets WHERE kind IN ('drone','controller')
+)
+SELECT a.code,b.code AS partner_code FROM numbered a JOIN numbered b
+ON a.number=b.number AND a.kind<>b.kind
+WHERE a.candidates=1 AND b.candidates=1;
+
+CREATE OR REPLACE VIEW equipment_pairs AS
+SELECT a.code,
+    CASE WHEN own.code IS NOT NULL THEN own.partner_code
+         WHEN other.code IS NULL THEN defaults.partner_code END AS partner_code,
+    CASE WHEN own.code IS NOT NULL THEN 'manual'
+         WHEN other.code IS NULL AND defaults.partner_code IS NOT NULL THEN 'default' END AS source
+FROM equipment_assets a
+LEFT JOIN equipment_default_pairs defaults ON defaults.code=a.code
+LEFT JOIN equipment_pair_overrides own ON own.code=a.code
+LEFT JOIN equipment_pair_overrides other ON other.code=defaults.partner_code
+WHERE a.kind IN ('drone','controller');
