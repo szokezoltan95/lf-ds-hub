@@ -2675,6 +2675,27 @@ def battery_timeline(end: CalendarDate, conn: DB, _user: User):
     ).fetchall()
 
 
+@api.get("/equipment/timeline")
+def equipment_timeline(end: CalendarDate, conn: DB, _user: User):
+    if end < CalendarDate(1900, 1, 7) or end == CalendarDate.max:
+        raise HTTPException(422, "Neplatný dátum.")
+    end_day = datetime.combine(end, datetime.min.time(), tzinfo=CLUB_ZONE)
+    bounds = (end_day - timedelta(days=6), end_day + timedelta(days=1))
+    return conn.execute("""
+        SELECT activity.id,activity.code,activity.kind,activity.action,activity.note,activity.created_at,activity.flight_id,
+               CASE WHEN m.role='superadmin' THEN 'admin' ELSE COALESCE(m.name,'Odstránený účet') END AS name
+        FROM (
+            SELECT id,code,'battery' AS kind,action,note,created_at,flight_id,actor_id
+            FROM battery_events WHERE created_at >= %s AND created_at < %s
+            UNION ALL
+            SELECT id,code,'asset',action,note,created_at,NULL::bigint,actor_id
+            FROM equipment_activity_events WHERE created_at >= %s AND created_at < %s
+        ) activity
+        LEFT JOIN members m ON m.id=activity.actor_id
+        ORDER BY activity.created_at,activity.id
+    """, bounds * 2).fetchall()
+
+
 @api.post("/batteries")
 def add_battery(data: Battery, conn: DB, _staff: User):
     result = conn.execute("INSERT INTO batteries VALUES (%s,%s) ON CONFLICT DO NOTHING",

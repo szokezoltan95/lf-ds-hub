@@ -1976,36 +1976,28 @@ function EquipmentActivityTimeline({items, revision, end, openBattery, openAsset
   const [result, setResult] = useState(null);
   const [selectedDay, setSelectedDay] = useState(null);
   const days = Array.from({length: 7}, (_, index) => shiftBatteryDay(end, index - 6));
-  const current = result?.end === end && result.revision === revision ? result : null;
+  const current = result?.end === end ? result : null;
   const dayFormat = day => {
     const value = new Date(day + "T00:00:00Z");
     return String(value.getUTCDate()).padStart(2, "0") + "." + String(value.getUTCMonth() + 1).padStart(2, "0");
   };
   const fullDayFormat = new Intl.DateTimeFormat(uiLocale(), {dateStyle: "full", timeZone: "UTC"});
-  const timeFormat = new Intl.DateTimeFormat(uiLocale(), {timeStyle: "short", timeZone});
+  const timeFormat = new Intl.DateTimeFormat(uiLocale(), {hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone});
   const fullDay = day => fullDayFormat.format(new Date(day + "T00:00:00Z"));
   const text = source => localizeText(source, activeLanguage);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api("batteries/timeline?" + new URLSearchParams({end})),
-      ...items.filter(item => item.kind !== "battery").map(item => api("equipment/assets/" + encodeURIComponent(item.code) + "/events")),
-    ]).then(([batteryEvents, ...assetEvents]) => {
-      const events = [
-        ...batteryEvents.map(event => ({...event, kind: "battery"})),
-        ...assetEvents.flat().map(event => ({...event, kind: "asset"})),
-      ];
-      if (active) setResult({end, revision, events});
+    api("equipment/timeline?" + new URLSearchParams({end})).then(events => {
+      if (active) setResult({end, events});
     }).catch(error => {
-      if (active) setResult({end, revision, error: error.message});
+      if (active) setResult(previous => previous?.end === end && previous.events ? previous : {end, error: error.message});
     });
     return () => {active = false;};
-  }, [end, revision, items.map(item => item.code).join(",")]);
+  }, [end, revision]);
 
   const visibleCodes = new Set(items.map(item => item.code));
   const byItem = new Map();
-  const actionTypes = new Set();
   for (const event of current?.events ?? []) {
     if (!visibleCodes.has(event.code)) continue;
     const day = clubLocal(event.created_at).slice(0, 10);
@@ -2013,11 +2005,16 @@ function EquipmentActivityTimeline({items, revision, end, openBattery, openAsset
     const byDay = byItem.get(event.code);
     if (!byDay.has(day)) byDay.set(day, []);
     byDay.get(day).push(event);
-    actionTypes.add(event.action);
   }
   const detail = selectedDay && byItem.get(selectedDay.code)?.get(selectedDay.day);
   const eventLabel = action => batteryLabels[action] || equipmentActionLabels[action] || action;
-  const itemLabel = item => item.kind === "battery" ? batteryStateLabels[item.status] || "Neznámy stav" : equipmentActionLabels[item.status] || "Bez záznamu";
+  const shortLabel = action => action === "maintenance" ? "Servis" : eventLabel(action);
+  const itemLabel = item => {
+    if (item.kind === "battery") return batteryStateLabels[item.status] || "Neznámy stav";
+    if (item.flight) return "Otvorený let";
+    if (item.kind === "drone") return text("Počet letov") + ": " + (item.flights || 0);
+    return equipmentActionLabels[item.status] || "Bez záznamu";
+  };
 
   return <section className="card battery-overview" aria-labelledby="equipment-timeline-heading">
     <h2 className="sr-only" id="equipment-timeline-heading">Časová os zariadení</h2>
@@ -2029,23 +2026,20 @@ function EquipmentActivityTimeline({items, revision, end, openBattery, openAsset
             <thead><tr><th scope="col">Kód</th>{days.map(day =>
               <th key={day} scope="col"><time dateTime={day}>{dayFormat(day)}</time></th>)}</tr></thead>
             <tbody>{items.filter(item => byItem.has(item.code)).map(item =>
-              <tr key={item.code}><th scope="row"><div className="battery-timeline-identity"><span className="battery-timeline-code">{item.code}</span><span className={"equipment-timeline-status state-" + (item.status || "unknown")} title={itemLabel(item)} role="img" aria-label={itemLabel(item)} /></div></th>{days.map(day => {
+              <tr key={item.code}><th scope="row"><div className="battery-timeline-identity"><span className="battery-timeline-code">{item.code}</span><span className={"equipment-timeline-status state-" + (item.flight ? "in_drone" : item.status || "unknown")} title={itemLabel(item)} role="img" aria-label={itemLabel(item)} /></div></th>{days.map(day => {
                 const events = byItem.get(item.code).get(day);
                 if (!events) return <td key={day}><span className="muted" aria-hidden="true">–</span><span className="sr-only">Bez záznamu</span></td>;
-                const counts = events.reduce((totals,event)=>({...totals,[event.action]:(totals[event.action]||0)+1}),{});
-                const actions = Object.keys(counts);
                 return <td key={day}><button type="button" className="battery-day-button"
-                  aria-label={[item.code, fullDay(day), ...actions.map(action => counts[action]+" × "+text(eventLabel(action)))].join(" · ")}
+                  aria-label={[item.code, fullDay(day), text("Počet akcií") + ": " + events.length].join(" · ")}
                   onClick={() => setSelectedDay({code: item.code, day})}>
-                  <span className="battery-day-action-counts">{actions.map(action => <span key={action}><i className={"battery-event-color action-" + action} />{counts[action]}</span>)}</span>
+                  <span className="equipment-timeline-event-list" aria-hidden="true">{events.map(event =>
+                    <span key={event.id}><span>{shortLabel(event.action)}</span><time dateTime={event.created_at}>{timeFormat.format(new Date(event.created_at))}</time></span>
+                  )}</span>
+                  <span className="equipment-timeline-event-count" aria-hidden="true">{events.length}</span>
                 </button></td>;
               })}</tr>)}</tbody>
           </table>
         </div>
-        <ul className="battery-overview-legend">
-          {[...Object.entries(batteryLabels), ...Object.entries(equipmentActionLabels)].filter(([action], index, rows) => actionTypes.has(action) && rows.findIndex(row => row[0] === action) === index).map(([action, label]) =>
-            <li key={action}><i className={"battery-event-color action-" + action} aria-hidden="true" /><span>{label}</span></li>)}
-        </ul>
       </>}
     {detail && <Modal title={selectedDay.code + " · " + fullDay(selectedDay.day)} close={() => setSelectedDay(null)}>
       <ul className="timeline battery-day-detail">
@@ -2275,6 +2269,18 @@ function EquipmentLabelEditor({item, battery, refresh}) {
   }}><label>Označenie<input name="label" maxLength={120} defaultValue={item.label} required /></label></Form>;
 }
 
+const equipmentTypeOptions = [["all", "Všetky"], ["drone", "Drony"], ["battery", "Batérie"], ["controller", "Ovládače"], ["charger", "Nabíjačky"]];
+const equipmentTypeKey = "lf-ds-hub-equipment-type";
+
+function savedEquipmentType() {
+  try {
+    const saved = localStorage.getItem(equipmentTypeKey);
+    return equipmentTypeOptions.some(([key]) => key === saved) ? saved : "all";
+  } catch {
+    return "all";
+  }
+}
+
 function Batteries({initialCode}) {
   const can = useRight();
   const history = can("equipment.assets.history");
@@ -2291,7 +2297,7 @@ function Batteries({initialCode}) {
   const [view, setView] = useState("cards");
   const [end, setEnd] = useState(currentDay);
   const [create, setCreate] = useState(false);
-  const [kindFilter, setKindFilter] = useState("all");
+  const [kindFilter, setKindFilter] = useState(savedEquipmentType);
   const [newKind, setNewKind] = useState("battery");
   const [newCode, setNewCode] = useState("");
   const [assetEvents, setAssetEvents] = useState([]);
@@ -2301,18 +2307,48 @@ function Batteries({initialCode}) {
   const [action, setAction] = useState(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [inventoryError, setInventoryError] = useState("");
+  const loadSequence = useRef(0);
+
   async function load() {
-    const [batteries,devices,members]=await Promise.all([can("equipment.assets.read") ? api("batteries") : [],can("equipment.assets.read") ? api("equipment/assets") : [],canAssign?api("equipment/loan-members"):Promise.resolve([])]);
-    setItems(batteries);setAssets(devices);setAssignmentMembers(members);
+    const sequence = ++loadSequence.current;
+    const [batteries, devices] = await Promise.all([
+      can("equipment.assets.read") ? api("batteries") : [],
+      can("equipment.assets.read") ? api("equipment/assets") : [],
+    ]);
+    if (sequence !== loadSequence.current) return;
+    setItems(batteries);
+    setAssets(devices);
+    setInventoryError("");
     setRevision(value => value + 1);
   }
-  useEffect(() => {load().catch(error => setError(error.message));}, []);
+
   useEffect(() => {
-    let current = true;
-    setEvents([]);
+    let active = true;
+    const update = () => load().catch(problem => {if (active) setInventoryError(problem.message);});
+    const updateVisible = () => {if (!document.hidden) update();};
+    update();
+    if (canAssign) api("equipment/loan-members").then(members => {
+      if (active) setAssignmentMembers(members);
+    }).catch(problem => {if (active) setError(problem.message);});
+    const timer = window.setInterval(updateVisible, 10000);
+    window.addEventListener("focus", updateVisible);
+    document.addEventListener("visibilitychange", updateVisible);
+    return () => {
+      active = false;
+      loadSequence.current += 1;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", updateVisible);
+      document.removeEventListener("visibilitychange", updateVisible);
+    };
+  }, [canAssign]);
+
+  useEffect(() => {
+    let active = true;
     if (selected && history) api("batteries/" + encodeURIComponent(selected) + "/events")
-      .then(rows => {if (current) setEvents(rows);}).catch(error => {if (current) setError(error.message);});
-    return () => {current = false;};
+      .then(rows => {if (active) setEvents(rows);})
+      .catch(problem => {if (active) setError(problem.message);});
+    return () => {active = false;};
   }, [selected, revision, history]);
   const battery = items.find(item => item.code === selected);
   const asset = assets.find(item=>item.code===selectedAsset);
@@ -2320,8 +2356,23 @@ function Batteries({initialCode}) {
     ...((kindFilter === "all" || kindFilter === "battery") ? items.map(item => ({...item, kind: "battery"})) : []),
     ...assets.filter(item => kindFilter === "all" || item.kind === kindFilter).map(item => ({...item, kind: item.kind})),
   ];
-  useEffect(()=>{let active=true;if(selectedAsset&&history)api("equipment/assets/"+encodeURIComponent(selectedAsset)+"/events").then(rows=>{if(active)setAssetEvents(rows);}).catch(error=>{if(active)setError(error.message);});return()=>{active=false;};},[selectedAsset,revision]);
-  function openBattery(code) {setSelected(code); setAction(null);}
+  useEffect(()=>{let active=true;if(selectedAsset&&history)api("equipment/assets/"+encodeURIComponent(selectedAsset)+"/events").then(rows=>{if(active)setAssetEvents(rows);}).catch(error=>{if(active)setError(error.message);});return()=>{active=false;};},[selectedAsset,revision,history]);
+  const assetsByCode = new Map(assets.map(item => [item.code, item]));
+  const pairedControllers = new Set(assets.filter(item => item.kind === "drone" &&
+    assetsByCode.get(item.partner_code)?.kind === "controller").map(item => item.partner_code));
+  const cardAssets = assets.filter(item => kindFilter === "all" ? !pairedControllers.has(item.code) : item.kind === kindFilter);
+  const cardBatteries = ["all", "battery"].includes(kindFilter) ? items : [];
+  function chooseEquipmentType(key) {
+    setKindFilter(key);
+    try {localStorage.setItem(equipmentTypeKey, key);} catch {}
+  }
+  function openBattery(code) {setEvents([]); setSelected(code); setAction(null);}
+  function openAsset(code) {
+    setAssetEvents([]);
+    setSelectedAsset(code);
+    setAssetAction("");
+    setShowMoreAssetActions(false);
+  }
   async function deleteEvent(event) {
     if (!window.confirm("Odstrániť tento záznam z histórie batérie?")) return;
     await api("batteries/" + encodeURIComponent(event.code) + "/events/" + event.id, "DELETE");
@@ -2334,9 +2385,10 @@ function Batteries({initialCode}) {
         <button type="button" aria-pressed={view === "cards"} onClick={()=>setView("cards")}>Karty</button>
         {history && <button type="button" aria-pressed={view === "timeline"} onClick={()=>{if (view !== "timeline") setEnd(currentDay);setView("timeline");}}>Časová os</button>}
       </div>
-      <label className="toolbar-select equipment-kind-filter">Zariadenie<select value={kindFilter} onChange={event=>setKindFilter(event.target.value)}>
-        <option value="all">Všetky typy</option><option value="battery">Batérie</option><option value="charger">Nabíjačky</option><option value="drone">Drony</option><option value="controller">Ovládače</option>
-      </select></label>
+      <div className="segmented equipment-type-switch" role="group" aria-label="Typ zariadenia">
+        {equipmentTypeOptions.map(([key, label]) => <button key={key} type="button"
+          aria-pressed={kindFilter === key} onClick={() => chooseEquipmentType(key)}>{label}</button>)}
+      </div>
       {view === "timeline" && timelineItems.length > 0 && <div className="period-control">
         <button type="button" className="icon-button" aria-label="Predchádzajúcich 7 dní" onClick={() => setEnd(shiftBatteryDay(end, -7))}><ChevronLeft size={18} /></button>
         <span aria-live="polite">{formatShortDate(shiftBatteryDay(end, -6)) + " – " + formatShortDate(end)}</span>
@@ -2348,12 +2400,12 @@ function Batteries({initialCode}) {
       {showLoans && <button type="button" onClick={() => setLoansOpen(true)}><Boxes size={16}/>Zápožičky</button>}
       {can("equipment.assets.create") && <button className="primary page-primary" onClick={() => {setNewKind("battery");setNewCode("");setCreate(true);}}><Plus size={18} />Pridať zariadenie</button>}
     </div></PageToolbar>
-    {error && <p className="error" role="alert">{error}</p>}
+    {(error || inventoryError) && <p className="error" role="alert">{error || inventoryError}</p>}
     {loansOpen && <EquipmentLoans devices={[...assets, ...items.map(item => ({...item, kind:"battery"}))]}
       refresh={load} close={() => setLoansOpen(false)} />}
     {view === "timeline" && timelineItems.length > 0 && <EquipmentActivityTimeline items={timelineItems} revision={revision} end={end}
-      openBattery={openBattery} openAsset={code => {setSelectedAsset(code);setAssetAction("");setShowMoreAssetActions(false);}} canEdit={canDelete} onDelete={deleteEvent} />}
-    {view === "cards" && <div className="equipment-grid">{(kindFilter==="all"||kindFilter==="battery"?items:[]).map(b =>
+      openBattery={openBattery} openAsset={openAsset} canEdit={canDelete} onDelete={deleteEvent} />}
+    {view === "cards" && <div className="equipment-grid">{cardBatteries.map(b =>
       <article className={"card battery-state-card state-"+(b.status||"unknown")} key={b.code}>
         <div className="battery-card-heading">
         <button className="text-button" aria-haspopup="dialog" onClick={() => openBattery(b.code)}><Battery size={17} />{b.code}</button>
@@ -2364,12 +2416,33 @@ function Batteries({initialCode}) {
           {(b.flight || (can("equipment.battery.used") && b.status === "charged")) &&
             <button className="text-button" aria-haspopup="dialog" onClick={() => openBattery(b.code)}>{b.flight ? "Otvorený let" : "Vložiť do dronu"}</button>}
         </div>
-      </article>)}{assets.filter(item=>kindFilter==="all"||item.kind===kindFilter).map(item=><button type="button" className={"card battery-state-card equipment-asset-card state-"+(item.status||"unknown")} key={item.code} onClick={()=>{setSelectedAsset(item.code);setAssetAction("");setShowMoreAssetActions(false);}}>
-        <span className="battery-card-heading"><strong className="equipment-card-title">{item.kind==="drone"?<Drone size={16}/>:item.kind==="controller"?<Gamepad2 size={16}/>:item.kind==="charger"?<Zap size={16}/>:<Boxes size={16}/>} {item.code}</strong><span className="badge">{equipmentKindLabels[item.kind]}</span></span>
-        <span className="battery-card-details"><span className="battery-card-label muted">{item.assigned_member_name ? "Pridelené: " + item.assigned_member_name : item.loan_member_name ? loanStatus[item.loan_status] + ": " + item.loan_member_name : item.label}</span><span className={"badge equipment-status-badge state-"+(item.status||"unknown")}>{item.flight ? "Otvorený let" : equipmentActionLabels[item.status]||"Bez záznamu"}</span></span>
-        {item.partner_code && <span className="meta"><span>Spárované zariadenie</span>: {item.partner_code}</span>}
-      </button>)}</div>}
-    {view === "cards" && items.length===0&&assets.filter(item=>kindFilter==="all"||item.kind===kindFilter).length===0 && <Empty icon={Battery}>Pre tento filter zatiaľ nie je zaevidované žiadne zariadenie.</Empty>}
+      </article>)}{cardAssets.map(item => {
+        const drone = item.kind === "drone";
+        const state = item.flight ? "in_drone" : item.status || "unknown";
+        const partner = assetsByCode.get(item.partner_code);
+        const description = item.assigned_member_name ? "Pridelené: " + item.assigned_member_name
+          : item.loan_member_name ? loanStatus[item.loan_status] + ": " + item.loan_member_name : item.label;
+
+        return <article className={"card battery-state-card equipment-asset-card state-" + state} key={item.code}>
+          <button type="button" className="equipment-asset-open" aria-haspopup="dialog" onClick={() => openAsset(item.code)}>
+            <span className="battery-card-heading">
+              <strong className="equipment-card-title">{drone ? <Drone size={16}/> : item.kind === "controller" ? <Gamepad2 size={16}/> : <Zap size={16}/>} {item.code}</strong>
+              <span className="badge">{equipmentKindLabels[item.kind]}</span>
+            </span>
+            <span className="battery-card-details">
+              <span className="battery-card-label muted">{description}</span>
+              {drone ? <span className="badge"><span>Počet letov</span> {item.flights || 0}</span>
+                : <span className={"badge equipment-status-badge state-" + state}>{equipmentActionLabels[item.status] || "Bez záznamu"}</span>}
+              {item.flight && <span className="badge battery-state-badge state-in_drone">Otvorený let</span>}
+            </span>
+          </button>
+          {partner && <button type="button" className="text-button equipment-paired-card" aria-haspopup="dialog" onClick={() => openAsset(partner.code)}>
+            {drone ? <Gamepad2 size={15}/> : <Drone size={15}/>} <span>{equipmentKindLabels[partner.kind]}</span> <strong>{partner.code}</strong>
+          </button>}
+        </article>;
+      })}</div>}
+    {view === "cards" && !cardBatteries.length && !cardAssets.length &&
+      <Empty icon={Battery}>Pre tento filter zatiaľ nie je zaevidované žiadne zariadenie.</Empty>}
     {selected && <Modal title={battery ? battery.code : "Batéria"} close={() => {setSelected(null); setAction(null);}}>
       {battery ? <>
         {can("equipment.assets.edit") && <EquipmentLabelEditor item={battery} battery refresh={load} />}

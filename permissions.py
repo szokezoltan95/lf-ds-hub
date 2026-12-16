@@ -417,6 +417,7 @@ read_messages messages.chat.read
 read_group messages.chat.read
 batteries equipment.assets.read
 battery_timeline equipment.assets.history
+equipment_timeline equipment.assets.history
 add_battery equipment.assets.create
 events equipment.assets.history
 start_equipment_flight equipment.battery.used

@@ -402,8 +402,6 @@ nav button .counter {margin-left: auto;}
 .battery-overview-table thead th {position:sticky; top:0; z-index:10; height:34px; background-color:var(--surface, #fff); background-clip:border-box; box-shadow:0 1px var(--line); font-size:11px;}
 .battery-day-button {width:100%; min-width:0; min-height:44px; padding:2px; flex-direction:column; gap:2px; font-variant-numeric:tabular-nums; border-radius:8px;}
 .battery-day-button:focus-visible {outline-offset:-3px;}
-.battery-day-action-counts {display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px 4px;}
-.battery-day-action-counts > span {display:inline-flex;align-items:center;gap:2px;font-size:11px;font-weight:700;line-height:1.1;}
 .battery-event-color {display:inline-block; flex:0 0 auto; width:8px; height:8px; border-radius:50%; background:#606c7c;}
 .battery-day-colors .battery-event-color {width:5px; height:5px;}
 .battery-event-color.action-used {background:#606c7c;}
@@ -419,7 +417,6 @@ nav button .counter {margin-left: auto;}
 .member-equipment li {display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);}
 .member-equipment li > span {display:grid;gap:2px;}
 .member-assignment-current {display:flex;align-items:center;gap:7px;padding:9px 10px;border-radius:9px;background:#e5f2f8;color:#155d7d;font-size:13px;}
-.equipment-kind-filter {max-width:220px;}
 .equipment-timeline {display:grid;gap:12px;}
 .equipment-timeline .period-control {justify-content:center;}
 .team-workspace-tabs {display:flex;width:max-content;max-width:100%;margin:0 0 12px;}
@@ -507,9 +504,7 @@ details p {font-size: 13px; margin-top: 12px;}
   .dashboard-editor-controls select {max-width: 108px; font-size: 10px;}
   .dashboard-reorder .icon-button {width: 30px; min-height: 34px; padding: 5px;}
   .dashboard-link-picker {grid-template-columns: minmax(0,1fr);}
-  .equipment-kind-filter {max-width:100%;flex:1 1 150px;}
   .battery-timeline-identity {align-items:center;flex-direction:row;gap:4px;}
-  .battery-day-action-counts {flex-direction:column;align-items:flex-start;gap:2px;}
   .reaction-picker-viewport {height:230px;}
 }
 @media (min-width: 780px) {
@@ -1587,4 +1582,46 @@ button.calendar-day-event[aria-pressed=true] {outline:1px solid var(--accent); o
 }
 @media (max-width:1099px) {
   .calendar-side-panel .calendar-day-agenda {order:-1}
+}
+
+.equipment-type-switch {display:flex; flex-wrap:wrap; gap:3px; min-width:0}
+.equipment-type-switch > button {padding-inline:10px; white-space:nowrap}
+.equipment-type-switch > button[aria-pressed=true] {
+  background:color-mix(in srgb,var(--accent) 25%,var(--surface));
+  border-color:color-mix(in srgb,var(--accent) 60%,var(--line));
+  color:var(--ink);
+}
+.equipment-asset-open {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:6px;
+  min-height:0;
+  width:100%;
+  border:0;
+  padding:0;
+  background:transparent;
+  color:inherit;
+  text-align:left;
+}
+.equipment-asset-open .battery-card-details {flex-wrap:wrap}
+.equipment-paired-card {
+  min-height:30px;
+  align-self:flex-start;
+  padding:3px 0;
+  gap:5px;
+  font-size:12px;
+}
+.equipment-timeline-status.state-in_drone {background:#287ca4}
+.equipment-timeline-event-list {display:none}
+.equipment-timeline-event-count {font-size:12px; font-weight:700}
+@media (min-width:780px) and (hover:hover) and (pointer:fine) {
+  .battery-overview-table th:first-child {width:clamp(100px,12%,150px)}
+  .battery-overview-table td {vertical-align:top; padding:3px}
+  .battery-day-button {align-items:stretch; justify-content:flex-start; text-align:left; padding:4px 5px}
+  .equipment-timeline-event-count {display:none}
+  .equipment-timeline-event-list {display:grid; gap:5px; width:100%; font-size:11px; line-height:1.3}
+  .equipment-timeline-event-list > span {display:flex; align-items:baseline; flex-wrap:wrap; column-gap:5px; row-gap:1px}
+  .equipment-timeline-event-list > span > span {min-width:0; overflow-wrap:anywhere}
+  .equipment-timeline-event-list time {color:var(--muted); white-space:nowrap}
 }

@@ -782,3 +782,16 @@ Object.assign(ukrainianExtra, {
   "Zariadenie už má otvorenú zápožičku: ": "Пристрій уже має відкриту позику: ",
   "Zariadenie nie je dostupné na výdaj: ": "Пристрій недоступний для видачі: "
 });
+
+Object.assign(englishExtra, {
+  "Typ zariadenia": "Equipment type",
+  "Počet letov": "Flights",
+  "Počet akcií": "Activity count",
+  "Servis": "Service"
+});
+Object.assign(ukrainianExtra, {
+  "Typ zariadenia": "Тип обладнання",
+  "Počet letov": "Кількість польотів",
+  "Počet akcií": "Кількість дій",
+  "Servis": "Обслуговування"
+});
